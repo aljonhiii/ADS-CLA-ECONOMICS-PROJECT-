@@ -19,6 +19,18 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 verify_csrf();
+$action = trim((string)($_POST['action'] ?? 'single'));
+$pdo = db_connect();
+
+if ($action === 'mark_all') {
+    $stmt = $pdo->prepare(
+        'UPDATE notifications SET is_read = 1 WHERE recipient_user_id = ? AND is_read = 0'
+    );
+    $stmt->execute([(int)$user['user_id']]);
+    echo json_encode(['success' => true, 'marked_all' => true]);
+    exit;
+}
+
 $notification_id = (int)($_POST['notification_id'] ?? 0);
 if ($notification_id <= 0) {
     http_response_code(400);
@@ -26,7 +38,6 @@ if ($notification_id <= 0) {
     exit;
 }
 
-$pdo = db_connect();
 $stmt = $pdo->prepare(
     'UPDATE notifications SET is_read = 1 WHERE notification_id = ? AND recipient_user_id = ?'
 );

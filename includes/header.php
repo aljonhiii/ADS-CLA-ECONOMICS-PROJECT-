@@ -28,7 +28,7 @@ if (in_array($role, ['dean', 'instructor'], true)) {
     $notification_stmt = $notification_pdo->prepare(
         'SELECT notification_id, notification_type, message, is_read, created_at
          FROM notifications
-         WHERE recipient_user_id = ?
+         WHERE recipient_user_id = ? AND is_read = 0
          ORDER BY created_at DESC, notification_id DESC
          LIMIT 8'
     );
@@ -97,9 +97,20 @@ $role_badge = match($role) {
                     <?php endif; ?>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end notification-menu shadow-md" id="notificationMenu">
-                    <li class="notification-menu-heading">Notifications</li>
+                    <li class="notification-menu-heading d-flex align-items-center justify-content-between gap-2">
+                        <span>Notifications</span>
+                        <?php if ($unread_notification_count > 0): ?>
+                            <button type="button"
+                                    class="btn btn-sm btn-subtle py-0 px-2"
+                                    id="markAllNotificationsRead"
+                                    data-read-all-url="<?php echo APP_BASE; ?>/api/mark_notification_read.php"
+                                    style="font-size: 0.72rem;">
+                                Mark all as read
+                            </button>
+                        <?php endif; ?>
+                    </li>
                     <?php if (empty($notification_items)): ?>
-                        <li class="notification-empty">No notifications yet.</li>
+                        <li class="notification-empty">No unread notifications.</li>
                     <?php else: ?>
                         <?php foreach ($notification_items as $notification): ?>
                             <li>

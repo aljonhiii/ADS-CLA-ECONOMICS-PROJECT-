@@ -133,8 +133,37 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    function updateUnreadBadge(nextCount) {
+        const menu = document.getElementById('notificationMenu');
+        const toggle = menu?.closest('.dropdown')?.querySelector('[data-dropdown]');
+        const countEl = document.getElementById('notificationUnreadCount');
+        const safeCount = Math.max(0, nextCount);
+
+        if (countEl) {
+            if (safeCount === 0) {
+                countEl.remove();
+            } else {
+                countEl.dataset.count = String(safeCount);
+                countEl.textContent = safeCount > 99 ? '99+' : String(safeCount);
+            }
+        }
+        if (toggle) {
+            toggle.setAttribute('aria-label', safeCount === 0 ? 'Notifications' : `Notifications, ${safeCount} unread`);
+        }
+        if (safeCount === 0 && menu) {
+            document.getElementById('markAllNotificationsRead')?.remove();
+            if (!menu.querySelector('.notification-empty')) {
+                const emptyLi = document.createElement('li');
+                emptyLi.className = 'notification-empty';
+                emptyLi.textContent = 'No unread notifications.';
+                menu.appendChild(emptyLi);
+            }
+        }
+    }
+
     document.querySelectorAll('[data-notification-id][data-read-url]').forEach(function (item) {
-        item.addEventListener('click', function () {
+        item.addEventListener('click', function (e) {
+            e.stopPropagation();
             if (item.dataset.notificationRead === 'true') return;
 
             const body = new URLSearchParams({
@@ -156,25 +185,50 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!result.success) return;
 
                 item.dataset.notificationRead = 'true';
-                item.classList.remove('is-unread');
-                const count = document.getElementById('notificationUnreadCount');
-                if (!count) return;
+                item.closest('li')?.remove();
 
-                const nextCount = Math.max(0, (parseInt(count.dataset.count, 10) || 0) - 1);
-                count.dataset.count = String(nextCount);
-                const toggle = item.closest('.dropdown')?.querySelector('[data-dropdown]');
-                if (nextCount === 0) {
-                    count.remove();
-                    if (toggle) toggle.setAttribute('aria-label', 'Notifications');
-                } else {
-                    count.textContent = nextCount > 99 ? '99+' : String(nextCount);
-                    if (toggle) toggle.setAttribute('aria-label', `Notifications, ${nextCount} unread`);
-                }
+                const countEl = document.getElementById('notificationUnreadCount');
+                const current = countEl ? (parseInt(countEl.dataset.count, 10) || 0) : 0;
+                updateUnreadBadge(current - 1);
             }).catch(function (error) {
                 console.error(error);
             });
         });
     });
+
+    const markAllNotifBtn = document.getElementById('markAllNotificationsRead');
+    if (markAllNotifBtn) {
+        markAllNotifBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const url = this.getAttribute('data-read-all-url');
+            if (!url) return;
+
+            const body = new URLSearchParams({
+                action: 'mark_all',
+                csrf_token: getCsrfToken()
+            });
+
+            fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: body.toString()
+            }).then(function (response) {
+                if (!response.ok) throw new Error('Notifications could not be marked read.');
+                return response.json();
+            }).then(function (result) {
+                if (!result.success) return;
+                document.querySelectorAll('#notificationMenu [data-notification-id]').forEach(function (btn) {
+                    btn.closest('li')?.remove();
+                });
+                updateUnreadBadge(0);
+            }).catch(function (error) {
+                console.error(error);
+            });
+        });
+    }
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {

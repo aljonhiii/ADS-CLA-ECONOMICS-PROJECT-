@@ -61,89 +61,138 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     verify_csrf();
     $action = $_POST['action'] ?? '';
 
-    // ─── ACTION A: Manual Single Student Enrollment ─────────
+    // ─── ACTION A: Manual Student Enrollment (Single or Multiple) ───
     if ($action === 'manual_enroll') {
-        $s_num  = trim($_POST['student_number'] ?? '');
-        $f_name = trim($_POST['first_name'] ?? '');
-        $m_name = trim($_POST['middle_name'] ?? '');
-        $l_name = trim($_POST['last_name'] ?? '');
-        $section = trim($_POST['yr_section'] ?? '1-A');
-        $email  = trim($_POST['email'] ?? '');
+        // Support both multi-student array `students[i][...]` and single-student fields
+        $raw_students = $_POST['students'] ?? [];
+        if (empty($raw_students) || !is_array($raw_students)) {
+            $raw_students = [[
+                'student_number' => $_POST['student_number'] ?? '',
+                'first_name'     => $_POST['first_name'] ?? '',
+                'middle_name'    => $_POST['middle_name'] ?? '',
+                'last_name'      => $_POST['last_name'] ?? '',
+                'yr_section'     => $_POST['yr_section'] ?? '1-A',
+                'email'          => $_POST['email'] ?? '',
+            ]];
+        }
 
-        if ($s_num === '' || $f_name === '' || $l_name === '') {
-            set_flash('danger', 'Student number, first name, and last name are required.');
+        $valid_entries = [];
+        $incomplete_count = 0;
+        foreach ($raw_students as $entry) {
+            if (!is_array($entry)) continue;
+            $s_num   = trim($entry['student_number'] ?? '');
+            $f_name  = trim($entry['first_name'] ?? '');
+            $m_name  = trim($entry['middle_name'] ?? '');
+            $l_name  = trim($entry['last_name'] ?? '');
+            $section = trim($entry['yr_section'] ?? '1-A') ?: '1-A';
+            $email   = trim($entry['email'] ?? '');
+
+            if ($s_num === '' && $f_name === '' && $l_name === '') {
+                continue; // Completely blank row
+            }
+            if ($s_num === '' || $f_name === '' || $l_name === '') {
+                $incomplete_count++;
+                continue;
+            }
+            $valid_entries[] = [
+                'student_number' => $s_num,
+                'first_name'     => $f_name,
+                'middle_name'    => $m_name,
+                'last_name'      => $l_name,
+                'yr_section'     => $section,
+                'email'          => $email,
+            ];
+        }
+
+        if (empty($valid_entries)) {
+            set_flash('danger', 'Please fill in Student Number, First Name, and Last Name for at least one student.');
         } else {
             try {
                 $pdo->beginTransaction();
 
-                // Check if student exists
-                $stmt = $pdo->prepare('SELECT student_id, user_id FROM students WHERE student_number = ?');
-                $stmt->execute([$s_num]);
-                $existing = $stmt->fetch();
+                $stmt_find = $pdo->prepare('SELECT student_id, user_id FROM students WHERE student_number = ?');
+                $u_check   = $pdo->prepare('SELECT user_id FROM users WHERE username = ?');
+                $u_stmt    = $pdo->prepare(
+                    'INSERT INTO users (username, email, password_hash, role, account_status)
+                     VALUES (?, ?, ?, "student", "active")'
+                );
+                $s_stmt    = $pdo->prepare(
+                    'INSERT INTO students (user_id, student_number, first_name, middle_name, last_name, yr_section)
+                     VALUES (?, ?, ?, ?, ?, ?)'
+                );
+                $sc_stmt   = $pdo->prepare('INSERT IGNORE INTO student_classes (student_id, class_id) VALUES (?, ?)');
+                $a_stmt    = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+                $pwd_hash  = password_hash('password123', PASSWORD_DEFAULT);
 
-                if ($existing) {
-                    $student_id = (int)$existing['student_id'];
-                } else {
-                    // Create user
-                    $base_user = 's_' . preg_replace('/[^a-zA-Z0-9]/', '', $s_num);
-                    if ($base_user === 's_') {
-                        $base_user = 's_' . time();
-                    }
-                    $username = $base_user;
-                    $suffix = 1;
-                    $u_check = $pdo->prepare('SELECT user_id FROM users WHERE username = ?');
-                    while (true) {
-                        $u_check->execute([$username]);
-                        if (!$u_check->fetch()) {
-                            break;
+                $enrolled_count = 0;
+                $already_count  = 0;
+
+                foreach ($valid_entries as $st) {
+                    $stmt_find->execute([$st['student_number']]);
+                    $existing = $stmt_find->fetch();
+
+                    if ($existing) {
+                        $student_id = (int)$existing['student_id'];
+                    } else {
+                        $base_user = 's_' . preg_replace('/[^a-zA-Z0-9]/', '', $st['student_number']);
+                        if ($base_user === 's_') {
+                            $base_user = 's_' . time();
                         }
-                        $username = $base_user . '_' . $suffix++;
+                        $username = $base_user;
+                        $suffix = 1;
+                        while (true) {
+                            $u_check->execute([$username]);
+                            if (!$u_check->fetch()) {
+                                break;
+                            }
+                            $username = $base_user . '_' . $suffix++;
+                        }
+
+                        $u_stmt->execute([$username, $st['email'] ?: null, $pwd_hash]);
+                        $user_id = (int)$pdo->lastInsertId();
+
+                        $s_stmt->execute([
+                            $user_id,
+                            $st['student_number'],
+                            $st['first_name'],
+                            $st['middle_name'] ?: null,
+                            $st['last_name'],
+                            $st['yr_section']
+                        ]);
+                        $student_id = (int)$pdo->lastInsertId();
                     }
 
-                    $pwd_hash = password_hash('password123', PASSWORD_DEFAULT);
-                    $u_stmt = $pdo->prepare(
-                        'INSERT INTO users (username, email, password_hash, role, account_status)
-                         VALUES (?, ?, ?, "student", "active")'
-                    );
-                    $u_stmt->execute([$username, $email ?: null, $pwd_hash]);
-                    $user_id = (int)$pdo->lastInsertId();
-
-                    // Insert student
-                    $s_stmt = $pdo->prepare(
-                        'INSERT INTO students (user_id, student_number, first_name, middle_name, last_name, yr_section)
-                         VALUES (?, ?, ?, ?, ?, ?)'
-                    );
-                    $s_stmt->execute([$user_id, $s_num, $f_name, $m_name ?: null, $l_name, $section]);
-                    $student_id = (int)$pdo->lastInsertId();
+                    $sc_stmt->execute([$student_id, $class_id]);
+                    if ($sc_stmt->rowCount() > 0) {
+                        $enrolled_count++;
+                        $a_stmt->execute([
+                            current_user()['user_id'],
+                            'STUDENT_ENROLLED_MANUAL',
+                            "Enrolled student #{$st['student_number']} into class_id $class_id"
+                        ]);
+                    } else {
+                        $already_count++;
+                    }
                 }
 
-                // Enroll into class
-                $sc_stmt = $pdo->prepare(
-                    'INSERT IGNORE INTO student_classes (student_id, class_id) VALUES (?, ?)'
-                );
-                $sc_stmt->execute([$student_id, $class_id]);
-                $enrolled = ($sc_stmt->rowCount() > 0);
+                $pdo->commit();
 
-                if ($enrolled) {
-                    // Audit log
-                    $a_stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
-                    $a_stmt->execute([
-                        current_user()['user_id'],
-                        'STUDENT_ENROLLED_MANUAL',
-                        "Enrolled student #$s_num into class_id $class_id"
-                    ]);
-                    $pdo->commit();
-                    set_flash('success', "Student {$f_name} {$l_name} ({$s_num}) enrolled successfully.");
+                if ($enrolled_count > 0) {
+                    $msg = "Enrolled {$enrolled_count} student(s) successfully.";
+                    if ($already_count > 0) $msg .= " ({$already_count} already enrolled.)";
+                    if ($incomplete_count > 0) $msg .= " ({$incomplete_count} incomplete row(s) skipped.)";
+                    set_flash('success', $msg);
+                } elseif ($already_count > 0) {
+                    set_flash('info', "{$already_count} student(s) are already enrolled in this class.");
                 } else {
-                    $pdo->commit();
-                    set_flash('info', "Student {$f_name} {$l_name} ({$s_num}) is already enrolled in this class.");
+                    set_flash('warning', 'No students were enrolled. Please check required fields.');
                 }
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
                 error_log('Enrollment error: ' . $e->getMessage());
-                set_flash('danger', 'Failed to enroll student: ' . $e->getMessage());
+                set_flash('danger', 'Failed to enroll student(s): ' . $e->getMessage());
             }
         }
         header("Location: students.php?class_id=$class_id");
@@ -225,7 +274,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="col-md-3 d-flex align-items-end">
                 <button type="button" class="btn btn-subtle w-100" data-modal-open="#manualAddModal" <?php echo $class_id === 0 ? 'disabled' : ''; ?>>
-                    <i class="bi bi-person-plus text-success me-1"></i> Add Single Student
+                    <i class="bi bi-person-plus text-success me-1"></i> Add Students
                 </button>
             </div>
         </form>
@@ -329,59 +378,152 @@ require_once __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <!-- ═══════════════════════════════════════════════════════
-     MANUAL ENROLLMENT MODAL
+     MANUAL ENROLLMENT MODAL (SINGLE OR MULTIPLE STUDENTS)
      ═══════════════════════════════════════════════════════ -->
 <div class="modal" id="manualAddModal" role="dialog" aria-modal="true" aria-labelledby="manualAddModalTitle">
-    <div class="modal-dialog">
-        <form method="POST">
+    <div class="modal-dialog" style="max-width: 720px;">
+        <form method="POST" id="manualAddForm">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="manual_enroll">
             <div class="modal-header">
                 <h5 class="modal-title" id="manualAddModalTitle">
-                    <i class="bi bi-person-plus text-success me-2"></i>Add Student Manually
+                    <i class="bi bi-person-plus text-success me-2"></i>Add Students Manually
                 </h5>
                 <button type="button" class="btn-close" data-modal-close aria-label="Close"></button>
             </div>
-            <div class="modal-body">
-                <div class="row g-2 mb-3">
-                    <div class="col-md-12">
-                        <label class="form-label small fw-semibold text-muted">Student Number <span class="text-danger">*</span></label>
-                        <input type="text" name="student_number" class="form-control font-monospace" placeholder="e.g. 2023-00123" required>
+            <div class="modal-body" style="max-height: 68vh; overflow-y: auto;">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-3 mb-3 rounded border bg-light">
+                    <div>
+                        <label for="studentRowCountInput" class="form-label small fw-bold text-dark mb-0">How many students to add?</label>
+                        <div class="text-muted small">Enter a number (1–20) to generate student fields automatically.</div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="number" id="studentRowCountInput" class="form-control form-control-sm text-center fw-bold" min="1" max="20" value="1" style="width: 80px;">
+                        <button type="button" class="btn btn-sm btn-subtle" id="applyStudentCountBtn">
+                            <i class="bi bi-plus-slash-minus me-1"></i>Set Fields
+                        </button>
                     </div>
                 </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold text-muted">First Name <span class="text-danger">*</span></label>
-                        <input type="text" name="first_name" class="form-control" placeholder="Juan" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold text-muted">Last Name <span class="text-danger">*</span></label>
-                        <input type="text" name="last_name" class="form-control" placeholder="Dela Cruz" required>
-                    </div>
-                </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold text-muted">Middle Name</label>
-                        <input type="text" name="middle_name" class="form-control" placeholder="Santos">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold text-muted">Year &amp; Section</label>
-                        <input type="text" name="yr_section" class="form-control" placeholder="e.g. BSCS 3-A" value="1-A">
-                    </div>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label small fw-semibold text-muted">Email Address (Optional)</label>
-                    <input type="email" name="email" class="form-control" placeholder="juan.delacruz@school.edu">
+
+                <div id="studentFieldsContainer" class="d-flex flex-column gap-3">
+                    <!-- Dynamic student cards rendered here -->
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-subtle" data-modal-close>Cancel</button>
-                <button type="submit" class="btn btn-forest px-4">
-                    <i class="bi bi-check-lg me-1"></i> Enroll Student
+                <button type="submit" class="btn btn-forest px-4" id="manualEnrollSubmitBtn">
+                    <i class="bi bi-check-lg me-1"></i> Enroll Student(s)
                 </button>
             </div>
         </form>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const countInput = document.getElementById('studentRowCountInput');
+    const applyBtn   = document.getElementById('applyStudentCountBtn');
+    const container  = document.getElementById('studentFieldsContainer');
+    const submitBtn  = document.getElementById('manualEnrollSubmitBtn');
+    if (!countInput || !container) return;
+
+    function snapshotCurrentValues() {
+        const values = [];
+        container.querySelectorAll('.student-entry-card').forEach(function (card) {
+            values.push({
+                student_number: card.querySelector('[data-field="student_number"]')?.value || '',
+                first_name:     card.querySelector('[data-field="first_name"]')?.value || '',
+                last_name:      card.querySelector('[data-field="last_name"]')?.value || '',
+                middle_name:    card.querySelector('[data-field="middle_name"]')?.value || '',
+                yr_section:     card.querySelector('[data-field="yr_section"]')?.value || '1-A',
+                email:          card.querySelector('[data-field="email"]')?.value || ''
+            });
+        });
+        return values;
+    }
+
+    function escapeAttr(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function renderStudentFields(targetCount) {
+        let count = parseInt(targetCount, 10);
+        if (isNaN(count) || count < 1) count = 1;
+        if (count > 20) count = 20;
+        countInput.value = count;
+
+        const saved = snapshotCurrentValues();
+        let html = '';
+
+        for (let i = 0; i < count; i++) {
+            const v = saved[i] || {
+                student_number: '',
+                first_name: '',
+                last_name: '',
+                middle_name: '',
+                yr_section: '1-A',
+                email: ''
+            };
+            html += `
+                <div class="student-entry-card p-3 rounded border bg-white">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="badge bg-primary">Student #${i + 1}</span>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">Student Number <span class="text-danger">*</span></label>
+                            <input type="text" name="students[${i}][student_number]" data-field="student_number" value="${escapeAttr(v.student_number)}" class="form-control form-control-sm font-monospace" placeholder="e.g. 2023-00123" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">First Name <span class="text-danger">*</span></label>
+                            <input type="text" name="students[${i}][first_name]" data-field="first_name" value="${escapeAttr(v.first_name)}" class="form-control form-control-sm" placeholder="Juan" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">Last Name <span class="text-danger">*</span></label>
+                            <input type="text" name="students[${i}][last_name]" data-field="last_name" value="${escapeAttr(v.last_name)}" class="form-control form-control-sm" placeholder="Dela Cruz" required>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">Middle Name</label>
+                            <input type="text" name="students[${i}][middle_name]" data-field="middle_name" value="${escapeAttr(v.middle_name)}" class="form-control form-control-sm" placeholder="Santos">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">Year &amp; Section</label>
+                            <input type="text" name="students[${i}][yr_section]" data-field="yr_section" value="${escapeAttr(v.yr_section)}" class="form-control form-control-sm" placeholder="e.g. 1-A">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-muted mb-1">Email (Optional)</label>
+                            <input type="email" name="students[${i}][email]" data-field="email" value="${escapeAttr(v.email)}" class="form-control form-control-sm" placeholder="juan@school.edu">
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        container.innerHTML = html;
+        if (submitBtn) {
+            submitBtn.innerHTML = count > 1
+                ? `<i class="bi bi-check-lg me-1"></i> Enroll ${count} Students`
+                : `<i class="bi bi-check-lg me-1"></i> Enroll Student`;
+        }
+    }
+
+    renderStudentFields(1);
+
+    countInput.addEventListener('change', function () {
+        renderStudentFields(this.value);
+    });
+    if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+            renderStudentFields(countInput.value);
+        });
+    }
+});
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
