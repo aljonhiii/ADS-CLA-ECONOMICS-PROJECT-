@@ -68,7 +68,7 @@ function is_active(string $page, string $dir = ''): string {
                 <i class="bi bi-building"></i><span>My Classes</span>
             </a>
             <a class="nav-link <?php echo is_active('students.php', 'instructor'); ?>" href="<?php echo APP_BASE; ?>/instructor/students.php">
-                <i class="bi bi-person-lines-fill"></i><span>Rosters & OCR</span>
+                <i class="bi bi-person-lines-fill"></i><span>Class Rosters</span>
             </a>
             <a class="nav-link <?php echo is_active('sessions.php', 'instructor'); ?>" href="<?php echo APP_BASE; ?>/instructor/sessions.php">
                 <i class="bi bi-calendar-event"></i><span>Class Sessions</span>
@@ -89,17 +89,7 @@ function is_active(string $page, string $dir = ''): string {
             </a>
         <?php endif; ?>
     </div>
-
-    <!-- Footer card -->
-    <div class="sidebar-footer">
-        <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="term-chip">ACTIVE TERM</span>
-            <small class="meta"><?php echo date('M Y'); ?></small>
-        </div>
-        <div class="fw-bold small text-white mb-1">BSE-SPMS</div>
-        <div class="meta mb-3">BS Economics Program<br>College of Liberal Arts, WMSU</div>
-        <a href="<?php echo APP_BASE; ?>/auth/logout.php" class="btn btn-sm w-100 d-flex align-items-center justify-content-center gap-2" style="background: rgba(239, 68, 68, 0.25); border: 1px solid rgba(239, 68, 68, 0.45); color: #fee2e2; text-decoration: none; border-radius: var(--radius-sm); font-weight: 600;">
-            <i class="bi bi-box-arrow-right"></i> Sign Out
-        </a>
+    <div class="sidebar-legal">
+        &copy; <?php echo date('Y'); ?> BSE-SPMS. All rights reserved.
     </div>
 </nav>

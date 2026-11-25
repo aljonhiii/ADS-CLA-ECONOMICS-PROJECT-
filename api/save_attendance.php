@@ -69,6 +69,15 @@ $class_id   = (int)$session_info['class_id'];
 $sess_date  = $session_info['session_date'];
 $subj_code  = $session_info['subject_code'];
 
+// Lock check: once attendance is recorded for a session, it becomes read-only to prevent tampering
+$lock_stmt = $pdo->prepare('SELECT COUNT(*) FROM attendance WHERE session_id = ?');
+$lock_stmt->execute([$session_id]);
+if ((int)$lock_stmt->fetchColumn() > 0) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Attendance for this session is already recorded and locked (read-only).']);
+    exit;
+}
+
 try {
     $pdo->beginTransaction();
 

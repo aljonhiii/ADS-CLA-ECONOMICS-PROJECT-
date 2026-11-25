@@ -7,6 +7,7 @@
  */
 
 $page_title = 'Gradebook Audit';
+require_once __DIR__ . '/../includes/grading_scale.php';
 require_once __DIR__ . '/../includes/header.php';
 require_role(['dean']);
 
@@ -217,7 +218,13 @@ $pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 
 </div>
 
 <!-- Gradebook Table (Clean Light Data Table) -->
-<div class="card border-0 shadow-sm">
+<div class="card border-0 shadow-sm" id="deanGradebookRecordsCard">
+    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0 fw-bold">Gradebook Records</h2>
+        <button type="button" class="btn btn-subtle btn-sm" data-fullscreen-target="#deanGradebookRecordsCard" aria-expanded="false" aria-label="View gradebook records in full screen" title="View full screen">
+            <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+        </button>
+    </div>
     <div class="table-responsive table-responsive-sticky">
         <table class="table table-hover align-middle mb-0" id="deanGradesTable">
             <thead>
@@ -232,7 +239,7 @@ $pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 
                             <div class="text-muted small fw-normal">(<?php echo number_format($comp['weight_percentage'], 0); ?>% - Max <?php echo number_format($comp['maximum_score'], 0); ?>)</div>
                         </th>
                     <?php endforeach; ?>
-                    <th class="text-center">Final Grade</th>
+                    <th class="text-center">College Grade</th>
                     <th class="text-center">Status</th>
                     <th>Finalized By & Date</th>
                 </tr>
@@ -273,12 +280,12 @@ $pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 
                                 </td>
                             <?php endforeach; ?>
                             <td class="text-center">
+                                <?php $college_grade = college_grade_from_percentage($st['final_grade'] !== null ? (float)$st['final_grade'] : null, $st['final_status']); ?>
+                                <span class="fw-bold <?php echo $st['final_status'] === 'Fail' ? 'text-danger' : ($st['final_status'] === 'Pending' ? 'text-warning' : 'text-success'); ?>">
+                                    <?php echo e($college_grade); ?>
+                                </span>
                                 <?php if ($st['final_grade'] !== null): ?>
-                                    <span class="fs-6 fw-bold <?php echo $st['final_grade'] >= ($selected_class['passing_threshold'] ?? 75) ? 'text-success' : 'text-danger'; ?>">
-                                        <?php echo number_format($st['final_grade'], 2); ?>%
-                                    </span>
-                                <?php else: ?>
-                                    <span class="text-muted small">N/A</span>
+                                    <small class="d-block text-muted"><?php echo number_format((float)$st['final_grade'], 2); ?>%</small>
                                 <?php endif; ?>
                             </td>
                             <td class="text-center">

@@ -8,6 +8,8 @@
  */
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/grading_scale.php';
 require_role(['instructor']);
 
 $pdo = db_connect();
@@ -74,6 +76,14 @@ if ($class_id > 0) {
     );
     $stmt->execute([$class_id]);
     $students = $stmt->fetchAll();
+}
+
+$is_locked = false;
+foreach ($students as $student) {
+    if (!empty($student['finalized_at'])) {
+        $is_locked = true;
+        break;
+    }
 }
 
 // Fetch existing scores
@@ -150,6 +160,62 @@ foreach ($students as $st) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     verify_csrf();
 
+    $action_value = $_POST['action'] ?? 'finalize';
+    $action = is_scalar($action_value) ? (string)$action_value : '';
+
+    if ($action === 'unlock') {
+        if (!$is_locked) {
+            set_flash('info', 'This class does not have finalized grades to unlock.');
+            header("Location: finalize-grades.php?class_id=$class_id");
+            exit;
+        }
+
+        try {
+            $pdo->beginTransaction();
+            $unlock_stmt = $pdo->prepare(
+                'UPDATE final_grades fg
+                 JOIN student_classes sc ON fg.student_class_id = sc.student_class_id
+                 SET fg.final_grade = NULL, fg.status = "Pending", fg.finalized_at = NULL, fg.finalized_by = NULL
+                 WHERE sc.class_id = ? AND fg.finalized_at IS NOT NULL'
+            );
+            $unlock_stmt->execute([$class_id]);
+            $unlocked_count = $unlock_stmt->rowCount();
+
+            $user = current_user();
+            $audit_stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+            $audit_stmt->execute([
+                $user['user_id'],
+                'UNLOCK_GRADES',
+                "Unlocked grades for class #{$class_id} ({$current_class['subject_code']}); {$unlocked_count} final-grade records returned to Pending."
+            ]);
+
+            $pdo->commit();
+            set_flash('warning', 'Grades unlocked. Component scores were preserved; final grades must be recalculated and finalized again.');
+            header("Location: finalize-grades.php?class_id=$class_id");
+            exit;
+        } catch (Exception $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Unlock grades error: ' . $ex->getMessage());
+            set_flash('danger', 'Unable to unlock grades. Please try again.');
+            header("Location: finalize-grades.php?class_id=$class_id");
+            exit;
+        }
+    }
+
+    if ($action !== 'finalize') {
+        set_flash('danger', 'Invalid grade action.');
+        header("Location: finalize-grades.php?class_id=$class_id");
+        exit;
+    }
+
+    if ($is_locked) {
+        set_flash('warning', 'This class is already locked. Unlock it before finalizing again.');
+        header("Location: finalize-grades.php?class_id=$class_id");
+        exit;
+    }
+
     if (!$is_weight_valid) {
         set_flash('danger', 'Cannot finalize grades: Component weights must total exactly 100%.');
         header("Location: finalize-grades.php?class_id=$class_id");
@@ -171,6 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                 finalized_at = NOW(), 
                 finalized_by = VALUES(finalized_by)'
         );
+        $recipient_ids = grade_notification_recipients($pdo, (int)$user['user_id']);
 
         foreach ($calculations as $sc_id => $calc) {
             $final_val = $calc['all_present'] ? $calc['computed_grade'] : null;
@@ -183,6 +250,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                 $user['user_id']
             ]);
             $finalized_records++;
+
+            $student = $calc['student'];
+            $student_name = trim($student['first_name'] . ' ' . $student['last_name']);
+            $grade_summary = $final_val === null
+                ? 'Pending'
+                : number_format((float)$final_val, 2) . '% (' . $status_val . ')';
+            create_grade_notifications(
+                $pdo,
+                $recipient_ids,
+                (int)$user['user_id'],
+                (int)$student['student_id'],
+                'grade_finalized',
+                "Final grade processed for {$student_name} in {$current_class['subject_code']}: {$grade_summary}."
+            );
         }
 
         // Insert audit log
@@ -219,11 +300,17 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="col-md-5 text-md-end mt-3 mt-md-0 d-flex gap-2 justify-content-md-end">
         <?php if ($class_id > 0): ?>
             <a href="grades.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle">
-                <i class="bi bi-pencil-square me-1"></i> Edit Scores
+                <i class="bi <?php echo $is_locked ? 'bi-eye' : 'bi-pencil-square'; ?> me-1" aria-hidden="true"></i><?php echo $is_locked ? 'View Scores' : 'Edit Scores'; ?>
             </a>
             <a href="grading-components.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle">
                 <i class="bi bi-sliders me-1"></i> Weights
             </a>
+            <?php if (($is_locked || $is_weight_valid) && !empty($students)): ?>
+                <button type="button" class="btn <?php echo $is_locked ? 'btn-warning text-dark' : 'btn-forest'; ?> px-3" data-modal-open="#finalizeLockConfirmModal">
+                    <i class="bi <?php echo $is_locked ? 'bi-unlock' : 'bi-lock'; ?> me-1" aria-hidden="true"></i>
+                    <?php echo $is_locked ? 'Unlock Grades' : 'Finalize & Lock'; ?>
+                </button>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>
@@ -253,6 +340,13 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if ($class_id > 0): ?>
+    <?php if ($is_locked): ?>
+        <div class="alert alert-warning border-0 d-flex align-items-center gap-2 mb-4" role="status">
+            <i class="bi bi-lock-fill fs-5" aria-hidden="true"></i>
+            <div><strong>Grades are locked.</strong> Unlocking returns saved final grades to INC/Pending. Component scores are preserved and must be finalized again after edits.</div>
+        </div>
+    <?php endif; ?>
+
     <!-- Weight Validation Notice -->
     <?php if (!$is_weight_valid): ?>
         <div class="alert alert-danger border-0 shadow-sm d-flex align-items-center justify-content-between mb-4">
@@ -332,7 +426,7 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Final Grades Table -->
-    <div class="card shadow-sm border-0 mb-4">
+    <div class="card shadow-sm border-0 mb-4" id="finalizeGradesReviewCard">
         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h6 class="mb-0 fw-bold" style="color: var(--neutral-900);">
@@ -345,13 +439,14 @@ require_once __DIR__ . '/../includes/header.php';
                     <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-search"></i></span>
                     <input type="text" data-table-search="finalizeGradesTable" class="form-control border-start-0" placeholder="Filter student...">
                 </div>
-                <?php if ($is_weight_valid && !empty($students)): ?>
-                    <form method="POST" action="finalize-grades.php?class_id=<?php echo $class_id; ?>" onsubmit="return confirm('Are you sure you want to finalize and lock grades for this class?');">
-                        <?php echo csrf_field(); ?>
-                        <button type="submit" class="btn btn-forest px-3">
-                            <i class="bi bi-lock me-1"></i> Finalize & Lock
-                        </button>
-                    </form>
+                <button type="button" class="btn btn-subtle btn-sm" data-fullscreen-target="#finalizeGradesReviewCard" aria-expanded="false" aria-label="Preview final grades in full screen" title="Preview full screen">
+                    <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Preview Full Screen
+                </button>
+                <?php if (($is_locked || $is_weight_valid) && !empty($students)): ?>
+                    <button type="button" class="btn <?php echo $is_locked ? 'btn-warning text-dark' : 'btn-forest'; ?> px-3" data-modal-open="#finalizeLockConfirmModal">
+                        <i class="bi <?php echo $is_locked ? 'bi-unlock' : 'bi-lock'; ?> me-1" aria-hidden="true"></i>
+                        <?php echo $is_locked ? 'Unlock Grades' : 'Finalize & Lock'; ?>
+                    </button>
                 <?php endif; ?>
             </div>
         </div>
@@ -368,7 +463,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div class="text-muted small">(<?php echo number_format($comp['weight_percentage'], 0); ?>%)</div>
                             </th>
                         <?php endforeach; ?>
-                        <th class="text-center">Computed Grade</th>
+                        <th class="text-center">College Grade</th>
                         <th class="text-center">Calculated Status</th>
                         <th class="text-center">Saved Status</th>
                         <th>Last Finalized</th>
@@ -411,13 +506,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                 <?php endforeach; ?>
                                 <td class="text-center">
-                                    <?php if ($calc['all_present']): ?>
-                                        <span class="fs-6 fw-bold <?php echo $calc['computed_grade'] >= $threshold ? 'text-success' : 'text-danger'; ?>">
-                                            <?php echo number_format($calc['computed_grade'], 2); ?>%
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="badge bg-secondary">Incomplete</span>
-                                    <?php endif; ?>
+                                    <?php $computed_college_grade = college_grade_from_percentage($calc['all_present'] ? (float)$calc['computed_grade'] : null, $calc['computed_status']); ?>
+                                    <span class="fw-bold <?php echo $calc['computed_status'] === 'Fail' ? 'text-danger' : ($calc['computed_status'] === 'Pending' ? 'text-warning' : 'text-success'); ?>">
+                                        <?php echo e($computed_college_grade); ?>
+                                    </span>
+                                    <small class="d-block text-muted"><?php echo number_format((float)$calc['computed_grade'], 2); ?>%</small>
                                 </td>
                                 <td class="text-center">
                                     <?php if ($calc['computed_status'] === 'Pass'): ?>
@@ -432,10 +525,17 @@ require_once __DIR__ . '/../includes/header.php';
                                     <?php if (!empty($st['saved_status'])): ?>
                                         <?php 
                                             $s_cls = $st['saved_status'] === 'Pass' ? 'bg-success' : ($st['saved_status'] === 'Fail' ? 'bg-danger' : 'bg-warning');
+                                            $saved_college_grade = college_grade_from_percentage(
+                                                $st['saved_final_grade'] !== null ? (float)$st['saved_final_grade'] : null,
+                                                $st['saved_status']
+                                            );
                                         ?>
                                         <span class="badge <?php echo $s_cls; ?>">
-                                            <?php echo e($st['saved_status']); ?> (<?php echo number_format($st['saved_final_grade'], 1); ?>%)
+                                            <?php echo e($st['saved_status']); ?> · <?php echo e($saved_college_grade); ?>
                                         </span>
+                                        <?php if ($st['saved_final_grade'] !== null): ?>
+                                            <small class="d-block text-muted"><?php echo number_format((float)$st['saved_final_grade'], 1); ?>%</small>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="text-muted small">Not saved</span>
                                     <?php endif; ?>
@@ -460,16 +560,48 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="text-muted small">
                 <i class="bi bi-shield-check me-1 text-primary"></i> Finalizing updates the permanent <code>final_grades</code> table and records an audit log entry.
             </span>
-            <?php if ($is_weight_valid && !empty($students)): ?>
-                <form method="POST" action="finalize-grades.php?class_id=<?php echo $class_id; ?>" onsubmit="return confirm('Are you sure you want to finalize and lock grades for this class?');">
-                    <?php echo csrf_field(); ?>
-                    <button type="submit" class="btn btn-forest px-4">
-                        <i class="bi bi-lock me-1"></i> Finalize & Lock Grades
-                    </button>
-                </form>
+            <?php if (($is_locked || $is_weight_valid) && !empty($students)): ?>
+                <button type="button" class="btn <?php echo $is_locked ? 'btn-warning text-dark' : 'btn-forest'; ?> px-4" data-modal-open="#finalizeLockConfirmModal">
+                    <i class="bi <?php echo $is_locked ? 'bi-unlock' : 'bi-lock'; ?> me-1" aria-hidden="true"></i>
+                    <?php echo $is_locked ? 'Unlock Grades' : 'Finalize & Lock Grades'; ?>
+                </button>
             <?php endif; ?>
         </div>
     </div>
+
+    <?php if (($is_locked || $is_weight_valid) && !empty($students)): ?>
+        <div class="modal" id="finalizeLockConfirmModal" role="dialog" aria-modal="true" aria-labelledby="finalizeLockConfirmTitle">
+            <div class="modal-dialog">
+                <form method="POST" action="finalize-grades.php?class_id=<?php echo $class_id; ?>">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="<?php echo $is_locked ? 'unlock' : 'finalize'; ?>">
+                    <div class="modal-header">
+                        <div>
+                            <div class="small text-muted mb-1">Grade records</div>
+                            <h2 class="modal-title" id="finalizeLockConfirmTitle">
+                                <?php echo $is_locked ? 'Unlock finalized grades?' : 'Finalize and lock grades?'; ?>
+                            </h2>
+                        </div>
+                        <button type="button" class="btn-close" data-modal-close aria-label="Close confirmation"></button>
+                    </div>
+                    <div class="modal-body">
+                        <?php if ($is_locked): ?>
+                            <p class="mb-0">Saved final grades will be cleared to <strong>INC/Pending</strong>. Component scores will remain unchanged, and the class must be finalized again after any edits.</p>
+                        <?php else: ?>
+                            <p class="mb-0">This saves the current final-grade results and locks score editing for this class. You can unlock the class later to make corrections.</p>
+                        <?php endif; ?>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-subtle" data-modal-close>Cancel</button>
+                        <button type="submit" class="btn <?php echo $is_locked ? 'btn-warning text-dark' : 'btn-forest'; ?>">
+                            <i class="bi <?php echo $is_locked ? 'bi-unlock' : 'bi-lock'; ?> me-1" aria-hidden="true"></i>
+                            <?php echo $is_locked ? 'Unlock Grades' : 'Finalize & Lock'; ?>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
 <?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

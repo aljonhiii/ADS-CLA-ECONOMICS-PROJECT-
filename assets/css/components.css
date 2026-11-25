@@ -226,6 +226,51 @@ textarea.form-control { min-height: 5rem; resize: vertical; }
 
 .att-summary { display: flex; flex-wrap: wrap; gap: .4rem; }
 
+/* ─── Attendance Status Pill Buttons ─── */
+.attendance-pills-group { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; }
+.attendance-pill-btn {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    padding: 0.4rem 0.9rem; border: 1px solid var(--border-color);
+    border-radius: var(--radius-pill); background: var(--bg-surface);
+    color: var(--text-secondary); font-size: 0.8rem; font-weight: 600;
+    cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+}
+.attendance-pill-btn:hover { background: var(--bg-subtle); border-color: #94a3b8; color: var(--text-primary); }
+.attendance-pill-btn[data-status="Present"].active  { background: #dcfce7; border-color: #22c55e; color: #15803d; }
+.attendance-pill-btn[data-status="Absent"].active   { background: #fee2e2; border-color: #ef4444; color: #b91c1c; }
+.attendance-pill-btn[data-status="Late"].active     { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.attendance-pill-btn[data-status="Excused"].active  { background: #e0f2fe; border-color: #0ea5e9; color: #075985; }
+
+/* ─── Attendance Row: live color by active pill status ─── */
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Present"].active) {
+    background-color: #f0fdf4 !important;
+    transition: background-color 0.2s ease;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Present"].active) td:first-child {
+    box-shadow: inset 3px 0 0 #22c55e !important;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Absent"].active) {
+    background-color: var(--fail-row-bg) !important;
+    transition: background-color 0.2s ease;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Absent"].active) td:first-child {
+    box-shadow: inset 3px 0 0 var(--fail-row-bar) !important;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Late"].active) {
+    background-color: #fffbeb !important;
+    transition: background-color 0.2s ease;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Late"].active) td:first-child {
+    box-shadow: inset 3px 0 0 #f59e0b !important;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Excused"].active) {
+    background-color: #f0f9ff !important;
+    transition: background-color 0.2s ease;
+}
+tr[data-attendance-row]:has(.attendance-pill-btn[data-status="Excused"].active) td:first-child {
+    box-shadow: inset 3px 0 0 #0ea5e9 !important;
+}
+
 /* ─── Animations ─── */
 .fade-in-up { animation: fadeInUp .35s cubic-bezier(.16,1,.3,1) forwards; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -295,6 +340,71 @@ textarea.form-control { min-height: 5rem; resize: vertical; }
     background-color: #ffffff;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
+
+/* ─── Expanded Grade Entry Matrix ─── */
+body.grade-matrix-view-open { overflow: hidden; }
+.grade-matrix-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0 !important;
+    border-radius: 0 !important;
+}
+.grade-matrix-expanded > .table-responsive-sticky {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+    border-radius: 0;
+}
+.grade-matrix-expanded > .card-header,
+.grade-matrix-expanded > .card-footer { flex: 0 0 auto; }
+
+/* ─── Fullscreen Dean Record Tables ─── */
+body.records-fullscreen-view-open { overflow: hidden; }
+.records-fullscreen-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0 !important;
+    border-radius: 0 !important;
+}
+.records-fullscreen-expanded > .table-responsive-sticky {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow: auto;
+    border-radius: 0;
+}
+.records-fullscreen-expanded > .card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.records-fullscreen-expanded > .card-body > form {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.records-fullscreen-expanded > .card-body > form > .table-responsive-sticky {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow: auto;
+    border-radius: 0;
+}
+.records-fullscreen-expanded > .card-header,
+.records-fullscreen-expanded > .card-footer { flex: 0 0 auto; }
 
 /* ─── Floating Toast Notification Center ─── */
 .ams-toast-container {
@@ -538,4 +648,14 @@ tr.roster-active-row {
     border-bottom-left-radius: var(--radius-lg);
     border-bottom-right-radius: var(--radius-lg);
 }
+.modal-dialog.instructor-account-modal { max-width: 760px; }
+.instructor-account-modal .account-form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2.5rem);
+    max-height: calc(100dvh - 2.5rem);
+}
+.instructor-account-modal .modal-body { overflow-y: auto; }
+.instructor-account-modal .form-label { margin-bottom: .35rem; color: var(--text-secondary); font-weight: 600; }
+.instructor-account-modal .form-control { min-height: 42px; }
 

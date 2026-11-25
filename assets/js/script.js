@@ -12,6 +12,30 @@
 
 document.addEventListener('DOMContentLoaded', function () {
 
+    // ─── Login Caption Carousel ─────────────────────────
+    document.querySelectorAll('[data-auth-copy-carousel]').forEach(function (carousel) {
+        const track = carousel.querySelector('.auth-copy-track');
+        const slides = Array.from(carousel.querySelectorAll('.auth-copy-slide'));
+        const indicators = Array.from(carousel.querySelectorAll('.auth-carousel-indicator'));
+        if (!track || slides.length !== indicators.length) return;
+
+        indicators.forEach(function (indicator, index) {
+            indicator.addEventListener('click', function () {
+                track.style.transform = `translateX(-${index * 100}%)`;
+                slides.forEach(function (slide, slideIndex) {
+                    const active = slideIndex === index;
+                    slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+                    slide.toggleAttribute('inert', !active);
+                });
+                indicators.forEach(function (button, buttonIndex) {
+                    const active = buttonIndex === index;
+                    button.classList.toggle('is-active', active);
+                    button.setAttribute('aria-current', active ? 'true' : 'false');
+                });
+            });
+        });
+    });
+
     // ─── CSRF Token Helper ──────────────────────────────
     function getCsrfToken() {
         return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -109,6 +133,49 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    document.querySelectorAll('[data-notification-id][data-read-url]').forEach(function (item) {
+        item.addEventListener('click', function () {
+            if (item.dataset.notificationRead === 'true') return;
+
+            const body = new URLSearchParams({
+                notification_id: item.dataset.notificationId,
+                csrf_token: getCsrfToken()
+            });
+
+            fetch(item.dataset.readUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: body.toString()
+            }).then(function (response) {
+                if (!response.ok) throw new Error('Notification could not be marked read.');
+                return response.json();
+            }).then(function (result) {
+                if (!result.success) return;
+
+                item.dataset.notificationRead = 'true';
+                item.classList.remove('is-unread');
+                const count = document.getElementById('notificationUnreadCount');
+                if (!count) return;
+
+                const nextCount = Math.max(0, (parseInt(count.dataset.count, 10) || 0) - 1);
+                count.dataset.count = String(nextCount);
+                const toggle = item.closest('.dropdown')?.querySelector('[data-dropdown]');
+                if (nextCount === 0) {
+                    count.remove();
+                    if (toggle) toggle.setAttribute('aria-label', 'Notifications');
+                } else {
+                    count.textContent = nextCount > 99 ? '99+' : String(nextCount);
+                    if (toggle) toggle.setAttribute('aria-label', `Notifications, ${nextCount} unread`);
+                }
+            }).catch(function (error) {
+                console.error(error);
+            });
+        });
+    });
+
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             closeAllDropdowns();
@@ -173,6 +240,10 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    document.querySelectorAll('.modal[data-modal-open-on-load="true"]').forEach(function (modal) {
+        if (modal.id) openModal(`#${modal.id}`);
+    });
+
     document.querySelectorAll('[data-modal-close]').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
             e.preventDefault();
@@ -217,6 +288,143 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // ─── Grade Matrix Expand/Collapse ───────────────────
+    const gradeMatrixCard = document.getElementById('gradeMatrixCard');
+    const gradeMatrixExpand = document.getElementById('gradeMatrixExpand');
+    if (gradeMatrixCard && gradeMatrixExpand) {
+        let fallbackExpanded = false;
+        let bodyOverflowBeforeExpand = '';
+
+        function setGradeMatrixExpanded(expanded) {
+            const wasExpanded = gradeMatrixCard.classList.contains('grade-matrix-expanded');
+            gradeMatrixCard.classList.toggle('grade-matrix-expanded', expanded);
+            document.body.classList.toggle('grade-matrix-view-open', expanded);
+            gradeMatrixExpand.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            const label = expanded ? 'Exit expanded grade entry' : 'Expand grade entry';
+            gradeMatrixExpand.setAttribute('aria-label', label);
+            gradeMatrixExpand.title = label;
+            gradeMatrixExpand.querySelector('i').className = expanded
+                ? 'bi bi-fullscreen-exit'
+                : 'bi bi-arrows-fullscreen';
+
+            if (expanded && !wasExpanded) {
+                bodyOverflowBeforeExpand = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+            } else if (!expanded && wasExpanded) {
+                document.body.style.overflow = bodyOverflowBeforeExpand;
+            }
+        }
+
+        gradeMatrixExpand.addEventListener('click', function () {
+            if (fallbackExpanded) {
+                fallbackExpanded = false;
+                setGradeMatrixExpanded(false);
+                return;
+            }
+
+            if (document.fullscreenElement === gradeMatrixCard) {
+                document.exitFullscreen().catch(function () {});
+                return;
+            }
+
+            if (typeof gradeMatrixCard.requestFullscreen === 'function') {
+                gradeMatrixCard.requestFullscreen().catch(function () {
+                    fallbackExpanded = true;
+                    setGradeMatrixExpanded(true);
+                });
+            } else {
+                fallbackExpanded = true;
+                setGradeMatrixExpanded(true);
+            }
+        });
+
+        document.addEventListener('fullscreenchange', function () {
+            if (document.fullscreenElement === gradeMatrixCard) {
+                fallbackExpanded = false;
+                setGradeMatrixExpanded(true);
+            } else if (!fallbackExpanded) {
+                setGradeMatrixExpanded(false);
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && fallbackExpanded && !e.target.closest('.score-input')) {
+                fallbackExpanded = false;
+                setGradeMatrixExpanded(false);
+            }
+        });
+    }
+
+    // ─── Fullscreen Dean Record Tables ──────────────────
+    document.querySelectorAll('[data-fullscreen-target]').forEach(function (toggle) {
+        const target = document.querySelector(toggle.getAttribute('data-fullscreen-target'));
+        if (!target) return;
+
+        let fallbackExpanded = false;
+        let bodyOverflowBeforeExpand = '';
+
+        function setRecordsExpanded(expanded) {
+            const wasExpanded = target.classList.contains('records-fullscreen-expanded');
+            target.classList.toggle('records-fullscreen-expanded', expanded);
+            document.body.classList.toggle('records-fullscreen-view-open', expanded);
+            toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            const label = expanded ? 'Exit full screen view' : 'View records in full screen';
+            toggle.setAttribute('aria-label', label);
+            toggle.title = label;
+            const icon = toggle.querySelector('i');
+            if (icon) icon.className = expanded ? 'bi bi-fullscreen-exit me-1' : 'bi bi-arrows-fullscreen me-1';
+
+            if (expanded && !wasExpanded) {
+                bodyOverflowBeforeExpand = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+            } else if (!expanded && wasExpanded) {
+                document.body.style.overflow = bodyOverflowBeforeExpand;
+            }
+        }
+
+        toggle.addEventListener('click', function () {
+            if (fallbackExpanded) {
+                fallbackExpanded = false;
+                setRecordsExpanded(false);
+                return;
+            }
+
+            if (document.fullscreenElement === target) {
+                document.exitFullscreen().catch(function () {});
+                return;
+            }
+
+            if (typeof target.requestFullscreen === 'function') {
+                target.requestFullscreen().catch(function () {
+                    fallbackExpanded = true;
+                    setRecordsExpanded(true);
+                });
+            } else {
+                fallbackExpanded = true;
+                setRecordsExpanded(true);
+            }
+        });
+
+        document.addEventListener('fullscreenchange', function () {
+            if (document.fullscreenElement === target) {
+                fallbackExpanded = false;
+                setRecordsExpanded(true);
+            } else if (!fallbackExpanded) {
+                setRecordsExpanded(false);
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            if (document.fullscreenElement === target) {
+                document.exitFullscreen().catch(function () {});
+            } else if (fallbackExpanded) {
+                fallbackExpanded = false;
+                setRecordsExpanded(false);
+            }
+        });
+    });
+
     // ─── Global Keyboard Shortcuts (Ctrl+S / ⌘S / Slash / Ctrl+K) ───
     document.addEventListener('keydown', function (e) {
         // Ctrl+S / ⌘S: Submit grades form
@@ -224,7 +432,7 @@ document.addEventListener('DOMContentLoaded', function () {
             e.preventDefault();
             const matrixForm = document.getElementById('gradesMatrixForm');
             if (matrixForm) {
-                matrixForm.submit();
+                matrixForm.requestSubmit();
             }
         }
 
@@ -268,28 +476,34 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ─── Grading Weight Total Validator ─────────────────
     const weightInputs = document.querySelectorAll('.weight-input');
-    const weightTotal = document.getElementById('weightTotal');
-    const weightStatus = document.getElementById('weightStatus');
+    const weightPreview = document.getElementById('weightPreview');
+    const configuredWeight = Number(weightPreview?.dataset.configuredTotal) || 0;
 
     function updateWeightTotal() {
-        if (!weightTotal) return;
-        let total = 0;
+        if (!weightPreview) return;
+        let proposedWeight = 0;
         weightInputs.forEach(function (input) {
-            total += parseFloat(input.value) || 0;
+            proposedWeight += Number(input.value) || 0;
         });
-        weightTotal.textContent = total.toFixed(2) + '%';
-
-        if (weightStatus) {
-            if (Math.abs(total - 100) < 0.01) {
-                weightTotal.className = 'text-success fw-bold';
-                weightStatus.textContent = '✓ 100% Valid';
-                weightStatus.className = 'badge bg-success-subtle text-success border border-success small';
-            } else {
-                weightTotal.className = 'text-danger fw-bold';
-                weightStatus.textContent = '✗ Must equal 100%';
-                weightStatus.className = 'badge bg-danger-subtle text-danger border border-danger small';
-            }
+        if (proposedWeight <= 0) {
+            weightPreview.textContent = `Configured: ${configuredWeight.toFixed(2)}%. Enter a weight to preview the total after adding.`;
+            weightPreview.classList.remove('text-danger', 'text-success');
+            return;
         }
+
+        const proposedTotal = configuredWeight + proposedWeight;
+        const difference = 100 - proposedTotal;
+        let status = '';
+        if (Math.abs(difference) < 0.01) {
+            status = ' Proposed total is valid.';
+        } else if (difference > 0) {
+            status = ` ${difference.toFixed(2)}% still needed.`;
+        } else {
+            status = ` ${Math.abs(difference).toFixed(2)}% over the limit.`;
+        }
+        weightPreview.textContent = `Configured: ${configuredWeight.toFixed(2)}%. After adding: ${proposedTotal.toFixed(2)}%.${status}`;
+        weightPreview.classList.toggle('text-danger', difference < -0.01);
+        weightPreview.classList.toggle('text-success', Math.abs(difference) < 0.01);
     }
 
     weightInputs.forEach(function (input) {
@@ -298,21 +512,39 @@ document.addEventListener('DOMContentLoaded', function () {
     if (weightInputs.length > 0) updateWeightTotal();
 
     // ═══════════════════════════════════════════════════════════
-    // 1. SPREADSHEET GRADE MATRIX (Excel-like Arrows & Auto-Save)
+    // 1. SPREADSHEET GRADE MATRIX (keyboard navigation & live preview)
     // ═══════════════════════════════════════════════════════════
     const scoreInputs = document.querySelectorAll('.score-input');
-    const saveTimeouts = new Map();
+    let collegeGradeScale = [];
+    try {
+        collegeGradeScale = JSON.parse(document.getElementById('gradesMatrixTable')?.dataset.collegeGradeScale || '[]');
+    } catch (error) {
+        collegeGradeScale = [];
+    }
+
+    function collegeGradeForPercentage(percentage, status) {
+        if (status === 'Fail') return '5.00';
+        const band = collegeGradeScale.find(item => percentage >= Number(item.minimum));
+        return band ? band.grade : '3.00';
+    }
 
     function recalculateStudentRow(row) {
         if (!row) return;
         const inputs = row.querySelectorAll('.score-input');
         const threshold = parseFloat(row.getAttribute('data-threshold')) || 75.0;
-        const badgeEl = row.querySelector('.student-status-badge');
+        const badgeEl = row.querySelector('.student-preview-badge');
         if (!badgeEl) return;
+
+        if (row.getAttribute('data-weights-valid') !== 'true') {
+            badgeEl.className = 'badge bg-warning text-dark student-preview-badge';
+            badgeEl.textContent = 'Weights must total 100%';
+            return;
+        }
 
         let totalWeighted = 0;
         let allGraded = true;
         let hasAnyScore = false;
+        let hasInvalidScore = false;
 
         inputs.forEach(function (inp) {
             const max = parseFloat(inp.getAttribute('data-max')) || 100;
@@ -321,8 +553,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (raw !== '') {
                 hasAnyScore = true;
-                const val = parseFloat(raw);
-                if (!isNaN(val) && max > 0) {
+                const val = Number(raw);
+                if (!Number.isFinite(val) || val < 0 || val > max || max <= 0) {
+                    hasInvalidScore = true;
+                } else {
                     totalWeighted += (val / max) * weight;
                 }
             } else {
@@ -332,21 +566,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
         totalWeighted = Math.round(totalWeighted * 100) / 100;
 
-        if (allGraded && inputs.length > 0) {
-            if (totalWeighted >= threshold) {
-                badgeEl.className = 'badge bg-success student-status-badge';
-                badgeEl.innerHTML = `<i class="bi bi-check-lg me-1" aria-hidden="true"></i>Pass (${totalWeighted.toFixed(1)}%)`;
-            } else {
-                badgeEl.className = 'badge bg-danger student-status-badge';
-                badgeEl.innerHTML = `<i class="bi bi-x-lg me-1" aria-hidden="true"></i>Fail (${totalWeighted.toFixed(1)}%)`;
-            }
+        if (hasInvalidScore) {
+            badgeEl.className = 'badge bg-danger student-preview-badge';
+            badgeEl.textContent = 'Correct invalid scores';
+        } else if (allGraded && inputs.length > 0) {
+            const result = totalWeighted >= threshold ? 'Pass' : 'Fail';
+            const collegeGrade = collegeGradeForPercentage(totalWeighted, result);
+            badgeEl.className = `badge ${result === 'Pass' ? 'bg-success' : 'bg-danger'} student-preview-badge`;
+            badgeEl.textContent = `Preview: ${collegeGrade} (${totalWeighted.toFixed(1)}%)`;
         } else if (hasAnyScore) {
-            badgeEl.className = 'badge bg-warning text-dark student-status-badge';
-            badgeEl.innerHTML = `<i class="bi bi-clock me-1" aria-hidden="true"></i>Progress (${totalWeighted.toFixed(1)}%)`;
+            badgeEl.className = 'badge bg-warning text-dark student-preview-badge';
+            badgeEl.textContent = `INC (${totalWeighted.toFixed(1)}% so far)`;
         } else {
-            badgeEl.className = 'badge bg-secondary student-status-badge';
-            badgeEl.textContent = 'Unfinalized';
+            badgeEl.className = 'badge bg-light text-secondary student-preview-badge';
+            badgeEl.textContent = 'INC';
         }
+
     }
 
     scoreInputs.forEach(function (input) {
@@ -371,12 +606,11 @@ document.addEventListener('DOMContentLoaded', function () {
         // Range validation on input & live calculation preview (no auto-save)
         input.addEventListener('input', function () {
             const max = parseFloat(this.getAttribute('data-max')) || 100;
-            const val = parseFloat(this.value);
-            if (val > max || val < 0) {
-                this.classList.add('is-error');
-            } else {
-                this.classList.remove('is-error');
-            }
+            const hasValue = this.value.trim() !== '';
+            const val = this.valueAsNumber;
+            const invalid = hasValue && (!Number.isFinite(val) || val > max || val < 0);
+            this.classList.toggle('is-error', invalid);
+            this.setAttribute('aria-invalid', invalid ? 'true' : 'false');
 
             const row = this.closest('tr');
             recalculateStudentRow(row);
@@ -448,19 +682,23 @@ document.addEventListener('DOMContentLoaded', function () {
                 const orig = this.getAttribute('data-orig-val') || '';
                 this.value = orig;
                 this.classList.remove('is-error');
+                this.setAttribute('aria-invalid', 'false');
                 recalculateStudentRow(row);
                 showToast('Score edit reverted.', 'info', 1500);
             }
         });
     });
 
+    document.querySelectorAll('#gradesMatrixTable tbody tr[data-sc-id]').forEach(recalculateStudentRow);
+
     // ═══════════════════════════════════════════════════════════
     // 2. RAPID ROLL-CALL ATTENDANCE (Shortcuts: P, A, L, E / 1-4)
     // ═══════════════════════════════════════════════════════════
     const rosterRows = document.querySelectorAll('tr[data-attendance-row]');
+    const isAttendanceLocked = document.getElementById('attendanceRosterTable')?.getAttribute('data-attendance-locked') === 'true';
     let activeRosterIndex = 0;
 
-    function setActiveRosterRow(index) {
+    function setActiveRosterRow(index, shouldScroll = true) {
         if (!rosterRows.length) return;
         if (index < 0) index = 0;
         if (index >= rosterRows.length) index = rosterRows.length - 1;
@@ -470,7 +708,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (row) {
             row.classList.add('roster-active-row');
             activeRosterIndex = index;
-            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (shouldScroll) {
+                row.scrollIntoView({ behavior: 'instant', block: 'center' });
+            }
         }
     }
 
@@ -478,21 +718,17 @@ document.addEventListener('DOMContentLoaded', function () {
         // Click on student row activates it
         rosterRows.forEach((r, idx) => {
             r.addEventListener('click', function () {
-                setActiveRosterRow(idx);
+                setActiveRosterRow(idx, false);
             });
         });
-        setActiveRosterRow(0);
+        setActiveRosterRow(0, false);
     }
 
     function recordRosterStatus(row, status) {
-        if (!row) return;
+        if (!row || isAttendanceLocked) return;
         const pillBtn = row.querySelector(`.attendance-pill-btn[data-status="${status}"]`);
         if (pillBtn) {
             pillBtn.click();
-            // Automatically advance to the next student
-            if (activeRosterIndex < rosterRows.length - 1) {
-                setActiveRosterRow(activeRosterIndex + 1);
-            }
         }
     }
 
@@ -560,8 +796,11 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.attendance-pill-btn').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
             e.preventDefault();
+            e.stopPropagation();
+            if (isAttendanceLocked || this.disabled) return;
             const status = this.getAttribute('data-status');
             const group = this.closest('.attendance-pills-group');
+            const clickedRow = this.closest('tr[data-attendance-row]');
 
             // Set UI active immediately
             if (group) {
@@ -574,6 +813,20 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             recalculateLocalAttendanceKpis();
+
+            // Auto-advance to next visible student row and scroll instantly
+            if (clickedRow && rosterRows.length > 0) {
+                const rowsArr = Array.from(rosterRows);
+                const currentIdx = rowsArr.indexOf(clickedRow);
+                if (currentIdx !== -1) {
+                    for (let nextIdx = currentIdx + 1; nextIdx < rowsArr.length; nextIdx++) {
+                        if (rowsArr[nextIdx].style.display !== 'none') {
+                            setActiveRosterRow(nextIdx, true);
+                            break;
+                        }
+                    }
+                }
+            }
         });
     });
 

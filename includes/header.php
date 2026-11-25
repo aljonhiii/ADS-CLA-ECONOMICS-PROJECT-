@@ -14,13 +14,34 @@ require_once __DIR__ . '/permissions.php';
 $user = current_user();
 $role = $user['role'] ?? 'guest';
 $display_name = $user['name'] ?? 'Guest';
+$notification_items = [];
+$unread_notification_count = 0;
+
+if (in_array($role, ['dean', 'instructor'], true)) {
+    $notification_pdo = db_connect();
+    $count_stmt = $notification_pdo->prepare(
+        'SELECT COUNT(*) FROM notifications WHERE recipient_user_id = ? AND is_read = 0'
+    );
+    $count_stmt->execute([(int)$user['user_id']]);
+    $unread_notification_count = (int)$count_stmt->fetchColumn();
+
+    $notification_stmt = $notification_pdo->prepare(
+        'SELECT notification_id, notification_type, message, is_read, created_at
+         FROM notifications
+         WHERE recipient_user_id = ?
+         ORDER BY created_at DESC, notification_id DESC
+         LIMIT 8'
+    );
+    $notification_stmt->execute([(int)$user['user_id']]);
+    $notification_items = $notification_stmt->fetchAll();
+}
 
 // System identity (BSE-SPMS · WMSU CLA BS Economics)
 $system_short = 'BSE-SPMS';
 $system_full  = 'BS Economics Student Performance Monitoring System';
 $system_sub   = 'BS Economics · College of Liberal Arts · WMSU';
 
-$logo_file = __DIR__ . '/../assets/img/cla-economics-logo.png';
+$logo_file = __DIR__ . '/../assets/css/images/1.jpg';
 $has_logo  = is_file($logo_file);
 
 $role_badge = match($role) {
@@ -56,7 +77,7 @@ $role_badge = match($role) {
 
     <a class="topbar-brand" href="<?php echo APP_BASE; ?>/" title="<?php echo e($system_full); ?>">
         <?php if ($has_logo): ?>
-            <img class="brand-logo" src="<?php echo APP_BASE; ?>/assets/img/cla-economics-logo.png" alt="CLA Economics logo">
+            <img class="brand-logo" src="<?php echo APP_BASE; ?>/assets/css/images/1.jpg" alt="WMSU College of Home Economics logo">
         <?php else: ?>
             <span class="brand-icon-emblem"><i class="bi bi-mortarboard-fill"></i></span>
         <?php endif; ?>
@@ -67,6 +88,40 @@ $role_badge = match($role) {
     </a>
 
     <div class="topbar-right ms-auto">
+        <?php if (in_array($role, ['dean', 'instructor'], true)): ?>
+            <div class="dropdown">
+                <button type="button" class="icon-btn notification-toggle" data-dropdown aria-haspopup="true" aria-expanded="false" aria-controls="notificationMenu" aria-label="Notifications<?php echo $unread_notification_count ? ', ' . $unread_notification_count . ' unread' : ''; ?>">
+                    <i class="bi bi-bell" aria-hidden="true"></i>
+                    <?php if ($unread_notification_count > 0): ?>
+                        <span class="notification-count" id="notificationUnreadCount" data-count="<?php echo $unread_notification_count; ?>" aria-live="polite"><?php echo $unread_notification_count > 99 ? '99+' : $unread_notification_count; ?></span>
+                    <?php endif; ?>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end notification-menu shadow-md" id="notificationMenu">
+                    <li class="notification-menu-heading">Notifications</li>
+                    <?php if (empty($notification_items)): ?>
+                        <li class="notification-empty">No notifications yet.</li>
+                    <?php else: ?>
+                        <?php foreach ($notification_items as $notification): ?>
+                            <li>
+                                <button type="button"
+                                        class="notification-item<?php echo empty($notification['is_read']) ? ' is-unread' : ''; ?>"
+                                        data-notification-id="<?php echo (int)$notification['notification_id']; ?>"
+                                        data-notification-read="<?php echo empty($notification['is_read']) ? 'false' : 'true'; ?>"
+                                        data-read-url="<?php echo APP_BASE; ?>/api/mark_notification_read.php">
+                                    <span class="notification-dot" aria-hidden="true"></span>
+                                    <span class="notification-content">
+                                        <span class="notification-message"><?php echo e($notification['message']); ?></span>
+                                        <time class="notification-time" datetime="<?php echo e(date(DATE_ATOM, strtotime($notification['created_at']))); ?>">
+                                            <?php echo e(date('M j, g:i a', strtotime($notification['created_at']))); ?>
+                                        </time>
+                                    </span>
+                                </button>
+                            </li>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
         <div class="dropdown">
             <button type="button" class="user-profile-pill" data-dropdown aria-haspopup="true" aria-expanded="false">
                 <span class="user-avatar-circle"><?php echo e(strtoupper(substr($display_name, 0, 1))); ?></span>

@@ -25,6 +25,18 @@ $stmt = $pdo->prepare(
 $stmt->execute([$instructor['instructor_id']]);
 $my_classes = $stmt->fetchAll();
 
+$parse_number = static function ($value): ?float {
+    if (!is_scalar($value)) {
+        return null;
+    }
+    $value = trim((string)$value);
+    if ($value === '' || !is_numeric($value)) {
+        return null;
+    }
+    $number = (float)$value;
+    return is_finite($number) ? $number : null;
+};
+
 if ($class_id > 0 && !instructor_owns_class($pdo, $class_id)) {
     set_flash('danger', 'Access denied.');
     header('Location: grading-components.php');
@@ -37,19 +49,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'add') {
-        $name  = trim($_POST['component_name'] ?? '');
-        $weight = (float)($_POST['weight_percentage'] ?? 0);
-        $max    = (float)($_POST['maximum_score'] ?? 0);
+        $name_input = $_POST['component_name'] ?? '';
+        $name = is_scalar($name_input) ? trim((string)$name_input) : '';
+        $weight = $parse_number($_POST['weight_percentage'] ?? null);
+        $max = $parse_number($_POST['maximum_score'] ?? null);
 
-        if (empty($name) || $weight <= 0 || $max <= 0) {
-            set_flash('danger', 'All fields are required. Weight and max score must be positive.');
+        if ($name === '' || strlen($name) > 50 || $weight === null || $weight < 0.01 || $weight > 100 || round($weight, 2) !== $weight || $max === null || $max < 0.01 || $max > 99999999.99 || round($max, 2) !== $max) {
+            set_flash('danger', 'Enter a component name (up to 50 characters), a weight from 0.01 to 100%, and a valid positive maximum score.');
         } else {
-            $stmt = $pdo->prepare(
-                'INSERT INTO grading_components (class_id, component_name, weight_percentage, maximum_score)
-                 VALUES (?, ?, ?, ?)'
-            );
-            $stmt->execute([$class_id, $name, $weight, $max]);
-            set_flash('success', 'Component "' . $name . '" added.');
+            $stmt = $pdo->prepare('SELECT COALESCE(SUM(weight_percentage), 0) FROM grading_components WHERE class_id = ?');
+            $stmt->execute([$class_id]);
+            if ((float)$stmt->fetchColumn() + $weight > 100) {
+                set_flash('danger', 'Configured weights cannot exceed 100%. Reduce another component weight first.');
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO grading_components (class_id, component_name, weight_percentage, maximum_score)
+                     VALUES (?, ?, ?, ?)'
+                );
+                $stmt->execute([$class_id, $name, $weight, $max]);
+                set_flash('success', 'Component "' . $name . '" added.');
+            }
         }
         header("Location: grading-components.php?class_id=$class_id");
         exit;
@@ -73,19 +92,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 
     if ($action === 'update') {
         $component_id = (int)($_POST['component_id'] ?? 0);
-        $name   = trim($_POST['component_name'] ?? '');
-        $weight = (float)($_POST['weight_percentage'] ?? 0);
-        $max    = (float)($_POST['maximum_score'] ?? 0);
+        $name_input = $_POST['component_name'] ?? '';
+        $name = is_scalar($name_input) ? trim((string)$name_input) : '';
+        $weight = $parse_number($_POST['weight_percentage'] ?? null);
+        $max = $parse_number($_POST['maximum_score'] ?? null);
 
-        if (empty($name) || $weight <= 0 || $max <= 0) {
-            set_flash('danger', 'All fields are required.');
+        if ($name === '' || strlen($name) > 50 || $weight === null || $weight < 0.01 || $weight > 100 || round($weight, 2) !== $weight || $max === null || $max < 0.01 || $max > 99999999.99 || round($max, 2) !== $max) {
+            set_flash('danger', 'Enter a component name (up to 50 characters), a weight from 0.01 to 100%, and a valid positive maximum score.');
         } else {
-            $stmt = $pdo->prepare(
-                'UPDATE grading_components SET component_name = ?, weight_percentage = ?, maximum_score = ?
-                 WHERE component_id = ? AND class_id = ?'
-            );
-            $stmt->execute([$name, $weight, $max, $component_id, $class_id]);
-            set_flash('success', 'Component updated.');
+            $stmt = $pdo->prepare('SELECT component_id FROM grading_components WHERE component_id = ? AND class_id = ?');
+            $stmt->execute([$component_id, $class_id]);
+            if (!$stmt->fetchColumn()) {
+                set_flash('danger', 'The selected component could not be found.');
+            } else {
+                $stmt = $pdo->prepare('SELECT COALESCE(SUM(weight_percentage), 0) FROM grading_components WHERE class_id = ? AND component_id <> ?');
+                $stmt->execute([$class_id, $component_id]);
+                if ((float)$stmt->fetchColumn() + $weight > 100) {
+                    set_flash('danger', 'Configured weights cannot exceed 100%. Reduce another component weight first.');
+                } else {
+                    $stmt = $pdo->prepare(
+                        'UPDATE grading_components SET component_name = ?, weight_percentage = ?, maximum_score = ?
+                         WHERE component_id = ? AND class_id = ?'
+                    );
+                    $stmt->execute([$name, $weight, $max, $component_id, $class_id]);
+                    set_flash('success', 'Component updated.');
+                }
+            }
         }
         header("Location: grading-components.php?class_id=$class_id");
         exit;
@@ -107,6 +139,14 @@ if ($class_id > 0) {
 
     foreach ($components as $comp) {
         $total_weight += $comp['weight_percentage'];
+    }
+}
+$edit_component_id = (int)($_GET['edit_component_id'] ?? 0);
+$editing_component = null;
+foreach ($components as $component) {
+    if ((int)$component['component_id'] === $edit_component_id) {
+        $editing_component = $component;
+        break;
     }
 }
 $weight_valid = abs($total_weight - 100) < 0.01;
@@ -136,10 +176,10 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="card-body p-4">
         <form method="GET" class="row g-3 align-items-center">
             <div class="col-auto">
-                <label class="form-label fw-bold mb-0 text-muted small text-uppercase">Select Class</label>
+                <label for="componentClassSelect" class="form-label fw-bold mb-0 text-muted small text-uppercase">Select Class</label>
             </div>
             <div class="col-md-7">
-                <select name="class_id" class="form-select" onchange="this.form.submit()">
+                <select id="componentClassSelect" name="class_id" class="form-select" onchange="this.form.submit()">
                     <option value="">— Choose a class —</option>
                     <?php foreach ($my_classes as $cls): ?>
                         <option value="<?php echo $cls['class_id']; ?>" <?php echo $cls['class_id'] == $class_id ? 'selected' : ''; ?>>
@@ -231,25 +271,66 @@ require_once __DIR__ . '/../includes/header.php';
                 <input type="hidden" name="action" value="add">
                 <?php echo csrf_field(); ?>
                 <div class="col-md-4">
-                    <label class="form-label small fw-semibold text-muted">Component Name</label>
-                    <input type="text" name="component_name" class="form-control" placeholder="e.g. Quizzes, Midterm Exam" required>
+                    <label for="newComponentName" class="form-label small fw-semibold text-muted">Component Name</label>
+                    <input id="newComponentName" type="text" name="component_name" class="form-control" maxlength="50" placeholder="e.g. Quizzes, Midterm Exam" required>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Weight (%)</label>
-                    <input type="number" name="weight_percentage" class="form-control weight-input" step="0.01" min="0.01" max="100" placeholder="25.00" required>
+                    <label for="newComponentWeight" class="form-label small fw-semibold text-muted">Weight (%)</label>
+                    <input id="newComponentWeight" type="number" name="weight_percentage" class="form-control weight-input" step="0.01" min="0.01" max="100" placeholder="25.00" required>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small fw-semibold text-muted">Max Score</label>
-                    <input type="number" name="maximum_score" class="form-control" step="0.01" min="1" placeholder="100.00" required>
+                    <label for="newComponentMaximum" class="form-label small fw-semibold text-muted">Max Score</label>
+                    <input id="newComponentMaximum" type="number" name="maximum_score" class="form-control" step="0.01" min="0.01" max="99999999.99" placeholder="100.00" required>
                 </div>
                 <div class="col-md-2">
                     <button type="submit" class="btn btn-forest w-100">
                         <i class="bi bi-plus-lg me-1"></i>Add
                     </button>
                 </div>
+                <div class="col-12">
+                    <p id="weightPreview" class="form-text mb-0" aria-live="polite" data-configured-total="<?php echo number_format($total_weight, 2, '.', ''); ?>">
+                        Configured: <?php echo number_format($total_weight, 2); ?>%. Enter a weight to preview the total after adding.
+                    </p>
+                </div>
             </form>
         </div>
     </div>
+
+    <?php if ($editing_component): ?>
+        <div class="card mb-4 border-0 shadow-sm" id="editComponentForm">
+            <div class="card-header bg-white py-3 border-bottom">
+                <h6 class="mb-0 fw-bold" style="color: var(--neutral-900);">
+                    <i class="bi bi-pencil-square me-2 text-primary"></i>Edit <?php echo e($editing_component['component_name']); ?>
+                </h6>
+            </div>
+            <div class="card-body p-4">
+                <div class="alert alert-warning py-2" role="note">
+                    Changing the weight or maximum score changes how existing scores count toward calculated grades.
+                </div>
+                <form method="POST" action="grading-components.php?class_id=<?php echo $class_id; ?>" class="row g-3 align-items-end" onsubmit="return confirm('Changing the weight or maximum score may change calculated grades for existing scores. Continue?');">
+                    <input type="hidden" name="action" value="update">
+                    <input type="hidden" name="component_id" value="<?php echo (int)$editing_component['component_id']; ?>">
+                    <?php echo csrf_field(); ?>
+                    <div class="col-md-4">
+                        <label for="editComponentName" class="form-label small fw-semibold text-muted">Component Name</label>
+                        <input id="editComponentName" type="text" name="component_name" class="form-control" maxlength="50" value="<?php echo e($editing_component['component_name']); ?>" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editComponentWeight" class="form-label small fw-semibold text-muted">Weight (%)</label>
+                        <input id="editComponentWeight" type="number" name="weight_percentage" class="form-control" step="0.01" min="0.01" max="100" value="<?php echo e($editing_component['weight_percentage']); ?>" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editComponentMaximum" class="form-label small fw-semibold text-muted">Max Score</label>
+                        <input id="editComponentMaximum" type="number" name="maximum_score" class="form-control" step="0.01" min="0.01" max="99999999.99" value="<?php echo e($editing_component['maximum_score']); ?>" required>
+                    </div>
+                    <div class="col-md-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-forest flex-grow-1"><i class="bi bi-check-lg me-1"></i>Save</button>
+                        <a href="grading-components.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle" aria-label="Cancel editing component"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- Components Table -->
     <div class="card border-0 shadow-sm">
@@ -268,7 +349,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <th>Component Name</th>
                             <th>Weight Percentage</th>
                             <th>Maximum Score</th>
-                            <th class="text-end" style="width: 100px;">Actions</th>
+                            <th class="text-end" style="width: 150px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -293,6 +374,9 @@ require_once __DIR__ . '/../includes/header.php';
                                         <span class="fw-semibold text-muted"><?php echo number_format($comp['maximum_score'], 2); ?> pts</span>
                                     </td>
                                     <td class="text-end">
+                                        <a href="grading-components.php?class_id=<?php echo $class_id; ?>&amp;edit_component_id=<?php echo (int)$comp['component_id']; ?>#editComponentForm" class="btn btn-sm btn-subtle" aria-label="Edit <?php echo e($comp['component_name']); ?>">
+                                            <i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
+                                        </a>
                                         <form method="POST" class="d-inline" onsubmit="return confirm('Delete component &quot;<?php echo e($comp['component_name']); ?>&quot;?');">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="component_id" value="<?php echo $comp['component_id']; ?>">

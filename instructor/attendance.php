@@ -51,9 +51,22 @@ if ($class_id > 0) {
     }
 }
 
+// Check if attendance is already recorded for this session (read-only lock)
+$is_attendance_locked = false;
+if ($class_id > 0 && $session_id > 0) {
+    $lock_stmt = $pdo->prepare('SELECT COUNT(*) FROM attendance WHERE session_id = ?');
+    $lock_stmt->execute([$session_id]);
+    $is_attendance_locked = ((int)$lock_stmt->fetchColumn() > 0);
+}
+
 // Handle attendance save form
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
     verify_csrf();
+    if ($is_attendance_locked) {
+        set_flash('warning', 'Attendance for this session is already recorded and locked (read-only) to prevent tampering.');
+        header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
+        exit;
+    }
     $statuses = $_POST['status'] ?? [];
 
     $pdo->beginTransaction();
@@ -314,33 +327,45 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
         </div>
     </div>
 
-    <!-- Rapid Roll-Call Shortcut Helper Bar (UI/UX Pro Max) -->
-    <div class="ams-shortcut-helper mb-3">
-        <div class="d-flex align-items-center gap-1 fw-bold text-dark">
-            <i class="bi bi-lightning-charge text-success me-1"></i> Rapid Roll-Call Mode:
+    <?php if ($is_attendance_locked): ?>
+        <div class="alert alert-warning border-0 d-flex align-items-center gap-2 mb-3" role="status">
+            <i class="bi bi-lock-fill fs-5" aria-hidden="true"></i>
+            <div><strong>Attendance is locked (Read-Only).</strong> Attendance for this session has already been recorded and cannot be modified to prevent tampering.</div>
         </div>
-        <div>
-            <span class="ams-kbd">P</span> or <span class="ams-kbd">1</span> Present
+    <?php else: ?>
+        <!-- Rapid Roll-Call Shortcut Helper Bar (UI/UX Pro Max) -->
+        <div class="ams-shortcut-helper mb-3">
+            <div class="d-flex align-items-center gap-1 fw-bold text-dark">
+                <i class="bi bi-lightning-charge text-success me-1"></i> Rapid Roll-Call Mode:
+            </div>
+            <div>
+                <span class="ams-kbd">P</span> or <span class="ams-kbd">1</span> Present
+            </div>
+            <div>
+                <span class="ams-kbd">A</span> or <span class="ams-kbd">2</span> Absent
+            </div>
+            <div>
+                <span class="ams-kbd">L</span> or <span class="ams-kbd">3</span> Late
+            </div>
+            <div>
+                <span class="ams-kbd">E</span> or <span class="ams-kbd">4</span> Excused
+            </div>
+            <div>
+                <span class="ams-kbd">↓</span> <span class="ams-kbd">↑</span> Navigate Student
+            </div>
         </div>
-        <div>
-            <span class="ams-kbd">A</span> or <span class="ams-kbd">2</span> Absent
-        </div>
-        <div>
-            <span class="ams-kbd">L</span> or <span class="ams-kbd">3</span> Late
-        </div>
-        <div>
-            <span class="ams-kbd">E</span> or <span class="ams-kbd">4</span> Excused
-        </div>
-        <div>
-            <span class="ams-kbd">↓</span> <span class="ams-kbd">↑</span> Navigate Student
-        </div>
-    </div>
+    <?php endif; ?>
 
     <!-- Student Roster Card -->
-    <div class="card shadow-sm border-0 mb-4">
+    <div class="card shadow-sm border-0 mb-4" id="attendanceRosterCard">
         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="fw-bold text-dark fs-6"><i class="bi bi-people me-2 text-success"></i>Student Roster</span>
+                <span class="fw-bold text-dark fs-6">
+                    <i class="bi bi-people me-2 text-success"></i>Student Roster
+                    <?php if ($is_attendance_locked): ?>
+                        <span class="badge bg-success ms-1"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                    <?php endif; ?>
+                </span>
                 <span class="badge bg-secondary" data-count-for="attendanceRosterTable"><?php echo count($students); ?> enrolled</span>
                 <div class="att-summary d-none d-md-flex align-items-center gap-1" id="attendanceTally" aria-live="polite">
                     <span class="badge bg-success">Present <strong class="ms-1" data-count="Present"><?php echo $pres_cnt; ?></strong></span>
@@ -354,16 +379,21 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                     <input type="text" class="form-control form-control-sm border-start-0" placeholder="Filter student..." data-table-search="attendanceRosterTable">
                 </div>
-                <button type="button" class="btn btn-sm btn-subtle fw-semibold px-3" id="markAllPresent" data-session-id="<?php echo $session_id; ?>">
-                    <i class="bi bi-check-all text-success me-1 fs-6"></i> Mark All Present
+                <button type="button" class="btn btn-sm btn-subtle" data-fullscreen-target="#attendanceRosterCard" aria-expanded="false" aria-label="View attendance roster in full screen" title="Full screen mode">
+                    <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
                 </button>
+                <?php if (!$is_attendance_locked): ?>
+                    <button type="button" class="btn btn-sm btn-subtle fw-semibold px-3" id="markAllPresent" data-session-id="<?php echo $session_id; ?>">
+                        <i class="bi bi-check-all text-success me-1 fs-6"></i> Mark All Present
+                    </button>
+                <?php endif; ?>
             </div>
         </div>
         <div class="card-body p-0">
             <form method="POST">
                 <?php echo csrf_field(); ?>
                 <div class="table-responsive table-responsive-sticky">
-                    <table class="table table-hover align-middle mb-0" id="attendanceRosterTable">
+                    <table class="table table-hover align-middle mb-0" id="attendanceRosterTable" data-attendance-locked="<?php echo $is_attendance_locked ? 'true' : 'false'; ?>">
                         <thead class="table-light">
                             <tr>
                                 <th style="width: 50px;">#</th>
@@ -406,7 +436,8 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
                                                         data-session-id="<?php echo $session_id; ?>"
                                                         data-status="<?php echo $status; ?>"
                                                         data-student-name="<?php echo e($s_name); ?>"
-                                                        title="Mark <?php echo $status; ?>">
+                                                        title="<?php echo $is_attendance_locked ? 'Attendance locked (read-only)' : 'Mark ' . $status; ?>"
+                                                        <?php echo $is_attendance_locked ? 'disabled' : ''; ?>>
                                                     <i class="bi <?php echo $icon; ?>"></i> <?php echo $status; ?>
                                                 </button>
                                             <?php endforeach; ?>
@@ -418,7 +449,8 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
                                                 <input type="radio"
                                                        name="status[<?php echo $sc_id; ?>]"
                                                        value="<?php echo $status; ?>"
-                                                       <?php echo ($cur_st === $status) ? 'checked' : ''; ?>>
+                                                       <?php echo ($cur_st === $status) ? 'checked' : ''; ?>
+                                                       <?php echo $is_attendance_locked ? 'disabled' : ''; ?>>
                                             <?php endforeach; ?>
                                         </div>
                                     </td>
@@ -428,10 +460,17 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
                     </table>
                 </div>
                 <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <small class="text-muted"><i class="bi bi-info-circle me-1"></i> Make your selections above using the status buttons or keyboard shortcuts, then click <strong>Save Attendance</strong>.</small>
-                    <button type="submit" class="btn btn-forest px-4">
-                        <i class="bi bi-check-lg me-1"></i> Save Attendance
-                    </button>
+                    <?php if ($is_attendance_locked): ?>
+                        <small class="text-muted"><i class="bi bi-lock-fill text-warning me-1"></i> This session's attendance is <strong>locked (read-only)</strong> and cannot be modified.</small>
+                        <a href="sessions.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle px-3">
+                            <i class="bi bi-arrow-left me-1"></i> Back to Sessions
+                        </a>
+                    <?php else: ?>
+                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i> Make your selections above using the status buttons or keyboard shortcuts, then click <strong>Save Attendance</strong>.</small>
+                        <button type="submit" class="btn btn-forest px-4">
+                            <i class="bi bi-check-lg me-1"></i> Save Attendance
+                        </button>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>

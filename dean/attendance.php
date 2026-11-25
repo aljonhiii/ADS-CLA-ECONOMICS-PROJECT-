@@ -26,18 +26,42 @@ $classes_stmt = $pdo->query(
 );
 $all_classes = $classes_stmt->fetchAll();
 
+$session_dates_sql = 'SELECT DISTINCT session_date FROM class_sessions WHERE session_date IS NOT NULL AND session_date <> "0000-00-00"';
+$session_dates_params = [];
+if ($class_id > 0) {
+    $session_dates_sql .= ' AND class_id = ?';
+    $session_dates_params[] = $class_id;
+}
+$session_dates_sql .= ' ORDER BY YEAR(session_date) ASC, MONTH(session_date) ASC, DAYOFMONTH(session_date) ASC';
+$session_dates_stmt = $pdo->prepare($session_dates_sql);
+$session_dates_stmt->execute($session_dates_params);
+$session_dates_by_month = [];
+$valid_session_dates = [];
+foreach ($session_dates_stmt->fetchAll(PDO::FETCH_COLUMN) as $session_date) {
+    $date_timestamp = strtotime($session_date);
+    if ($date_timestamp === false) {
+        continue;
+    }
+    $month_label = date('F Y', $date_timestamp);
+    $session_dates_by_month[$month_label][] = $session_date;
+    $valid_session_dates[] = $session_date;
+}
+if ($date_filter !== '' && !in_array($date_filter, $valid_session_dates, true)) {
+    $date_filter = '';
+}
+
 $sql = 'SELECT a.attendance_id, a.status, a.recorded_at,
                cs.session_date, cs.session_time, cs.start_time, cs.end_time,
                s.subject_code, s.subject_name,
                CONCAT(i.last_name, ", ", i.first_name) AS instructor_name,
                st.student_number, st.first_name, st.last_name, st.yr_section
-        FROM attendance a
-        JOIN class_sessions cs ON a.session_id = cs.session_id
+    FROM class_sessions cs
         JOIN classes c ON cs.class_id = c.class_id
         JOIN subjects s ON c.subject_id = s.subject_id
         JOIN instructors i ON c.instructor_id = i.instructor_id
-        JOIN student_classes sc ON a.student_class_id = sc.student_class_id
-        JOIN students st ON sc.student_id = st.student_id
+    LEFT JOIN attendance a ON a.session_id = cs.session_id
+    LEFT JOIN student_classes sc ON a.student_class_id = sc.student_class_id AND sc.class_id = c.class_id
+    LEFT JOIN students st ON sc.student_id = st.student_id
         WHERE 1=1';
 
 $params = [];
@@ -57,7 +81,7 @@ if ($date_filter !== '') {
     $params[] = $date_filter;
 }
 
-$sql .= ' ORDER BY cs.session_date DESC, a.recorded_at DESC LIMIT 100';
+$sql .= ' ORDER BY cs.session_date DESC, cs.session_id DESC, a.recorded_at DESC';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -106,7 +130,7 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
     </div>
     <div>
         <span class="badge bg-secondary px-3 py-2">
-            Records Shown: <strong class="text-dark ms-1"><?php echo count($records); ?></strong>
+            Rows Shown: <strong class="text-dark ms-1"><?php echo count($records); ?></strong>
         </span>
     </div>
 </div>
@@ -179,7 +203,7 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
     <div class="card-body p-3">
         <form method="GET" action="attendance.php" class="row g-2 align-items-center">
             <div class="col-md-4">
-                <select name="class_id" class="form-select">
+                <select name="class_id" class="form-select" aria-label="Filter by class" onchange="this.form.elements.date.value = ''; this.form.submit()">
                     <option value="">All Classes</option>
                     <?php foreach ($all_classes as $c): ?>
                         <option value="<?php echo $c['class_id']; ?>" <?php echo ($class_id === (int)$c['class_id']) ? 'selected' : ''; ?>>
@@ -189,7 +213,7 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                 </select>
             </div>
             <div class="col-md-3">
-                <select name="status" class="form-select">
+                <select name="status" class="form-select" aria-label="Filter by attendance status" onchange="this.form.submit()">
                     <option value="">All Statuses</option>
                     <option value="Present" <?php echo ($status_filter === 'Present') ? 'selected' : ''; ?>>Present</option>
                     <option value="Absent" <?php echo ($status_filter === 'Absent') ? 'selected' : ''; ?>>Absent</option>
@@ -198,7 +222,18 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                 </select>
             </div>
             <div class="col-md-2">
-                <input type="date" name="date" class="form-control" value="<?php echo e($date_filter); ?>">
+                <select name="date" class="form-select" aria-label="Filter by session date" onchange="this.form.submit()">
+                    <option value="">All dates</option>
+                    <?php foreach ($session_dates_by_month as $month_label => $month_dates): ?>
+                        <optgroup label="<?php echo e($month_label); ?>">
+                            <?php foreach ($month_dates as $session_date): ?>
+                                <option value="<?php echo e($session_date); ?>" <?php echo $date_filter === $session_date ? 'selected' : ''; ?>>
+                                    <?php echo date('M d, Y', strtotime($session_date)); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    <?php endforeach; ?>
+                </select>
             </div>
             <div class="col-md-3">
                 <div class="input-group">
@@ -206,20 +241,18 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                     <input type="text" class="form-control border-start-0" placeholder="Live filter student/subject..." data-table-search="deanAttendanceTable">
                 </div>
             </div>
-            <div class="col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-forest flex-grow-1">
-                    <i class="bi bi-funnel me-1"></i> Filter
-                </button>
-                <?php if ($class_id > 0 || $status_filter !== '' || $date_filter !== ''): ?>
-                    <a href="attendance.php" class="btn btn-subtle">Reset</a>
-                <?php endif; ?>
-            </div>
         </form>
     </div>
 </div>
 
 <!-- Records Table (Clean Light Data Table) -->
-<div class="card border-0 shadow-sm">
+<div class="card border-0 shadow-sm" id="deanAttendanceRecordsCard">
+    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0 fw-bold">Attendance Records</h2>
+        <button type="button" class="btn btn-subtle btn-sm" data-fullscreen-target="#deanAttendanceRecordsCard" aria-expanded="false" aria-label="View attendance records in full screen" title="View full screen">
+            <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+        </button>
+    </div>
     <div class="table-responsive table-responsive-sticky">
         <table class="table table-hover align-middle mb-0" id="deanAttendanceTable">
             <thead>
@@ -240,11 +273,12 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                     <tr>
                         <td colspan="9" class="text-center py-5 text-muted">
                             <i class="bi bi-calendar-x fs-2 d-block mb-2 text-subtle"></i>
-                            No attendance records match your filter criteria.
+                            No class sessions match your filter criteria.
                         </td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($records as $idx => $r): ?>
+                        <?php $has_attendance = !empty($r['attendance_id']); ?>
                         <tr>
                             <td class="text-muted small"><?php echo $idx + 1; ?></td>
                             <td>
@@ -266,16 +300,26 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                             </td>
                             <td><span class="text-secondary small"><?php echo e($r['instructor_name']); ?></span></td>
                             <td>
-                                <span class="font-monospace fw-bold text-dark"><?php echo e($r['student_number']); ?></span>
+                                <?php if ($has_attendance): ?>
+                                    <span class="font-monospace fw-bold text-dark"><?php echo e($r['student_number']); ?></span>
+                                <?php else: ?>
+                                    &mdash;
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <div class="fw-semibold text-dark"><?php echo e($r['last_name'] . ', ' . $r['first_name']); ?></div>
+                                <?php if ($has_attendance): ?>
+                                    <div class="fw-semibold text-dark"><?php echo e($r['last_name'] . ', ' . $r['first_name']); ?></div>
+                                <?php else: ?>
+                                    <span class="text-muted">No attendance recorded</span>
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <span class="badge bg-secondary"><?php echo e($r['yr_section']); ?></span>
+                                <?php echo $has_attendance ? '<span class="badge bg-secondary">' . e($r['yr_section']) . '</span>' : '&mdash;'; ?>
                             </td>
                             <td class="text-center">
-                                <?php if ($r['status'] === 'Present'): ?>
+                                <?php if (!$has_attendance): ?>
+                                    <span class="badge bg-secondary">Not recorded</span>
+                                <?php elseif ($r['status'] === 'Present'): ?>
                                     <span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>Present</span>
                                 <?php elseif ($r['status'] === 'Absent'): ?>
                                     <span class="badge bg-danger"><i class="bi bi-x-lg me-1"></i>Absent</span>
@@ -286,7 +330,7 @@ $att_rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : 0;
                                 <?php endif; ?>
                             </td>
                             <td class="small text-muted">
-                                <?php echo date('M d, H:i', strtotime($r['recorded_at'])); ?>
+                                <?php echo $has_attendance ? date('M d, H:i', strtotime($r['recorded_at'])) : '&mdash;'; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

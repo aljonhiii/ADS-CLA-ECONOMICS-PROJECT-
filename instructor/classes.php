@@ -92,7 +92,7 @@ $classes = $stmt->fetchAll();
                                 </span>
                             </td>
                             <td class="text-center">
-                                <a href="students.php?class_id=<?php echo $cls['class_id']; ?>" class="badge bg-primary text-decoration-none" title="View Class Roster & OCR Ingestion">
+                                <a href="students.php?class_id=<?php echo $cls['class_id']; ?>" class="badge bg-primary text-decoration-none" title="View Class Roster">
                                     <i class="bi bi-people me-1"></i><?php echo $cls['enrolled']; ?>
                                 </a>
                             </td>
@@ -111,8 +111,8 @@ $classes = $stmt->fetchAll();
                             </td>
                             <td class="text-center">
                                 <div class="d-flex align-items-center justify-content-center gap-1">
-                                    <a href="students.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-sm btn-subtle text-primary fw-semibold" title="Class Roster & OCR Enrollment">
-                                        <i class="bi bi-person-lines-fill me-1"></i>Roster & OCR
+                                    <a href="students.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-sm btn-subtle text-primary fw-semibold" title="Class Roster">
+                                        <i class="bi bi-person-lines-fill me-1"></i>Roster
                                     </a>
                                     <a href="attendance.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-sm btn-subtle text-success" title="Attendance">
                                         <i class="bi bi-calendar-check"></i>

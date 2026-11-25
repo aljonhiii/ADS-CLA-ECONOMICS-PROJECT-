@@ -10,6 +10,7 @@
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 // Ensure instructor is logged in
 if (!is_logged_in() || current_user()['role'] !== 'instructor') {
@@ -50,13 +51,22 @@ if ($student_class_id <= 0 || $component_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid student enrollment or component ID.']);
     exit;
 }
+if ($raw_score_val !== null && $raw_score_val !== ''
+    && (!is_scalar($raw_score_val) || !is_numeric((string)$raw_score_val) || !is_finite((float)$raw_score_val))) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'message' => 'Score must be a valid number.']);
+    exit;
+}
 
 // Verify that the instructor owns the class for this student_class_id and component_id
 $stmt = $pdo->prepare(
-    'SELECT sc.class_id, c.passing_threshold, gc.maximum_score, gc.weight_percentage
+    'SELECT sc.class_id, sc.student_id, c.passing_threshold, gc.maximum_score, gc.weight_percentage,
+            gc.component_name, s.first_name, s.last_name, sub.subject_code
      FROM student_classes sc
      JOIN classes c ON sc.class_id = c.class_id
      JOIN grading_components gc ON gc.component_id = ? AND gc.class_id = c.class_id
+     JOIN students s ON sc.student_id = s.student_id
+     JOIN subjects sub ON c.subject_id = sub.subject_id
      WHERE sc.student_class_id = ? AND c.instructor_id = ?'
 );
 $stmt->execute([$component_id, $student_class_id, $instructor['instructor_id']]);
@@ -75,19 +85,30 @@ $threshold   = (float)$class_info['passing_threshold'];
 try {
     $pdo->beginTransaction();
 
+    $existing_stmt = $pdo->prepare(
+        'SELECT score FROM grades WHERE student_class_id = ? AND component_id = ? FOR UPDATE'
+    );
+    $existing_stmt->execute([$student_class_id, $component_id]);
+    $existing_score = $existing_stmt->fetchColumn();
+    $has_existing_score = $existing_score !== false;
+    $notification_type = null;
+
     $new_score = null;
     if ($raw_score_val === '' || $raw_score_val === null) {
         // Clear / remove score
         $del = $pdo->prepare('DELETE FROM grades WHERE student_class_id = ? AND component_id = ?');
         $del->execute([$student_class_id, $component_id]);
+        if ($has_existing_score) {
+            $notification_type = 'grade_cleared';
+        }
     } else {
         $num_val = (float)$raw_score_val;
-        if ($num_val < 0 || $num_val > $max_score) {
+        if ($num_val < 0 || $num_val > $max_score || round($num_val, 2) !== $num_val) {
             $pdo->rollBack();
             http_response_code(422);
             echo json_encode([
                 'success' => false,
-                'message' => "Score {$num_val} exceeds valid range (0 - {$max_score})."
+                'message' => "Score must be between 0 and {$max_score} with no more than two decimal places."
             ]);
             exit;
         }
@@ -99,6 +120,9 @@ try {
         );
         $upsert->execute([$student_class_id, $component_id, $num_val]);
         $new_score = $num_val;
+        if (!$has_existing_score || number_format((float)$existing_score, 2, '.', '') !== number_format($num_val, 2, '.', '')) {
+            $notification_type = $has_existing_score ? 'grade_updated' : 'grade_added';
+        }
     }
 
     // Recalculate this student's weighted grade across all components
@@ -134,6 +158,24 @@ try {
         $status = ($student_total_weighted >= $threshold) ? 'Pass' : 'Fail';
     } elseif ($has_any_score) {
         $status = 'In Progress';
+    }
+
+    if ($notification_type !== null) {
+        $actor_user_id = (int)current_user()['user_id'];
+        $recipient_ids = grade_notification_recipients($pdo, $actor_user_id);
+        $student_name = trim($class_info['first_name'] . ' ' . $class_info['last_name']);
+        $message = $notification_type === 'grade_cleared'
+            ? "Grade cleared for {$student_name}: {$class_info['component_name']} in {$class_info['subject_code']}."
+            : 'Grade ' . ($notification_type === 'grade_added' ? 'added' : 'updated')
+                . " for {$student_name}: {$class_info['component_name']} {$num_val}/{$max_score} in {$class_info['subject_code']}.";
+        create_grade_notifications(
+            $pdo,
+            $recipient_ids,
+            $actor_user_id,
+            (int)$class_info['student_id'],
+            $notification_type,
+            $message
+        );
     }
 
     $pdo->commit();

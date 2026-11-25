@@ -221,10 +221,12 @@ CREATE TABLE IF NOT EXISTS final_grades (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
--- 12. NOTIFICATIONS — Absence notifications for students
+-- 12. NOTIFICATIONS — Attendance alerts and user-targeted grade events
 -- ============================================================
 CREATE TABLE IF NOT EXISTS notifications (
     notification_id     INT             AUTO_INCREMENT PRIMARY KEY,
+    recipient_user_id   INT             DEFAULT NULL,
+    actor_user_id       INT             DEFAULT NULL,
     student_id          INT             NOT NULL,
     attendance_id       INT             DEFAULT NULL,
     notification_type   VARCHAR(50)     NOT NULL DEFAULT 'absence',
@@ -239,8 +241,17 @@ CREATE TABLE IF NOT EXISTS notifications (
         FOREIGN KEY (attendance_id) REFERENCES attendance(attendance_id)
         ON DELETE SET NULL ON UPDATE CASCADE,
 
+    CONSTRAINT fk_notif_recipient_user
+        FOREIGN KEY (recipient_user_id) REFERENCES users(user_id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+
+    CONSTRAINT fk_notif_actor_user
+        FOREIGN KEY (actor_user_id) REFERENCES users(user_id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+
     INDEX idx_notif_student (student_id),
-    INDEX idx_notif_read (student_id, is_read)
+    INDEX idx_notif_read (student_id, is_read),
+    INDEX idx_notif_user_read (recipient_user_id, is_read)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================

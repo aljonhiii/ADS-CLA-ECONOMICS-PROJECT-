@@ -1,24 +1,225 @@
 <?php
 /**
- * Dean — Faculty & Instructors Directory
- * 
- * Inspect instructor workloads, department allocations, and teaching loads.
- * Donezo light design system.
+ * Dean — Faculty & Instructor Account Management
  */
 
-$page_title = 'Faculty Directory';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
 
+$page_title = 'Faculty Directory';
 $pdo = db_connect();
+$form_mode = isset($_GET['add']) ? 'add' : '';
+$edit_id = (int)($_GET['edit'] ?? 0);
+$form_data = [];
+$form_error = '';
 
+if ($edit_id > 0) {
+    $form_mode = 'edit';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $action_value = $_POST['action'] ?? '';
+    $action = is_scalar($action_value) ? (string)$action_value : '';
+
+    if ($action === 'create' || $action === 'update') {
+        $form_mode = $action === 'create' ? 'add' : 'edit';
+        $edit_id = (int)($_POST['instructor_id'] ?? 0);
+        $form_data = [];
+        foreach (['first_name', 'middle_name', 'last_name', 'department', 'username', 'email'] as $field) {
+            $value = $_POST[$field] ?? '';
+            $form_data[$field] = is_scalar($value) ? trim((string)$value) : '';
+        }
+        $password_value = $_POST['password'] ?? '';
+        $password = is_scalar($password_value) ? (string)$password_value : '';
+
+        $errors = [];
+        if ($form_data['first_name'] === '' || strlen($form_data['first_name']) > 50) {
+            $errors[] = 'First name is required and must be 50 characters or fewer.';
+        }
+        if (strlen($form_data['middle_name']) > 50) {
+            $errors[] = 'Middle name must be 50 characters or fewer.';
+        }
+        if ($form_data['last_name'] === '' || strlen($form_data['last_name']) > 50) {
+            $errors[] = 'Last name is required and must be 50 characters or fewer.';
+        }
+        if ($form_data['department'] === '' || strlen($form_data['department']) > 100) {
+            $errors[] = 'Department is required and must be 100 characters or fewer.';
+        }
+        if ($form_data['username'] === '' || strlen($form_data['username']) > 50) {
+            $errors[] = 'Username is required and must be 50 characters or fewer.';
+        }
+        if (strlen($form_data['email']) > 100 || ($form_data['email'] !== '' && !filter_var($form_data['email'], FILTER_VALIDATE_EMAIL))) {
+            $errors[] = 'Enter a valid email address with at most 100 characters.';
+        }
+        if (($action === 'create' || $password !== '') && strlen($password) < 8) {
+            $errors[] = 'Password must be at least 8 characters.';
+        }
+        if ($action === 'update' && $edit_id <= 0) {
+            $errors[] = 'Select a valid instructor account to update.';
+        }
+
+        if ($errors) {
+            $form_error = implode(' ', $errors);
+        } else {
+            try {
+                $pdo->beginTransaction();
+                $actor_id = (int)current_user()['user_id'];
+
+                if ($action === 'create') {
+                    $user_stmt = $pdo->prepare(
+                        'INSERT INTO users (username, email, password_hash, role, account_status)
+                         VALUES (?, ?, ?, "instructor", "active")'
+                    );
+                    $user_stmt->execute([
+                        $form_data['username'],
+                        $form_data['email'] !== '' ? $form_data['email'] : null,
+                        password_hash($password, PASSWORD_DEFAULT)
+                    ]);
+                    $user_id = (int)$pdo->lastInsertId();
+
+                    $instructor_stmt = $pdo->prepare(
+                        'INSERT INTO instructors (user_id, first_name, middle_name, last_name, department)
+                         VALUES (?, ?, ?, ?, ?)'
+                    );
+                    $instructor_stmt->execute([
+                        $user_id,
+                        $form_data['first_name'],
+                        $form_data['middle_name'] !== '' ? $form_data['middle_name'] : null,
+                        $form_data['last_name'],
+                        $form_data['department']
+                    ]);
+
+                    $audit = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+                    $audit->execute([$actor_id, 'INSTRUCTOR_ACCOUNT_CREATED', "Created instructor account for {$form_data['first_name']} {$form_data['last_name']} ({$form_data['username']})."]);
+                    $pdo->commit();
+                    set_flash('success', 'Instructor account created.');
+                    header('Location: instructors.php');
+                    exit;
+                }
+
+                $lookup = $pdo->prepare(
+                    'SELECT i.user_id FROM instructors i
+                     JOIN users u ON i.user_id = u.user_id
+                     WHERE i.instructor_id = ? AND u.role = "instructor"
+                     FOR UPDATE'
+                );
+                $lookup->execute([$edit_id]);
+                $user_id = (int)$lookup->fetchColumn();
+                if ($user_id <= 0) {
+                    $pdo->rollBack();
+                    $form_error = 'Instructor account not found.';
+                } else {
+                    $user_stmt = $pdo->prepare('UPDATE users SET username = ?, email = ? WHERE user_id = ? AND role = "instructor"');
+                    $user_stmt->execute([
+                        $form_data['username'],
+                        $form_data['email'] !== '' ? $form_data['email'] : null,
+                        $user_id
+                    ]);
+
+                    $instructor_stmt = $pdo->prepare(
+                        'UPDATE instructors SET first_name = ?, middle_name = ?, last_name = ?, department = ?
+                         WHERE instructor_id = ? AND user_id = ?'
+                    );
+                    $instructor_stmt->execute([
+                        $form_data['first_name'],
+                        $form_data['middle_name'] !== '' ? $form_data['middle_name'] : null,
+                        $form_data['last_name'],
+                        $form_data['department'],
+                        $edit_id,
+                        $user_id
+                    ]);
+
+                    if ($password !== '') {
+                        $password_stmt = $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ? AND role = "instructor"');
+                        $password_stmt->execute([password_hash($password, PASSWORD_DEFAULT), $user_id]);
+                    }
+
+                    $audit = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+                    $audit->execute([$actor_id, 'INSTRUCTOR_ACCOUNT_UPDATED', "Updated instructor account for {$form_data['first_name']} {$form_data['last_name']} ({$form_data['username']})."]);
+                    $pdo->commit();
+                    set_flash('success', 'Instructor account updated.');
+                    header('Location: instructors.php');
+                    exit;
+                }
+            } catch (PDOException $ex) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('Instructor account save error: ' . $ex->getMessage());
+                $form_error = $ex->getCode() === '23000'
+                    ? 'That username is already in use.'
+                    : 'Unable to save the instructor account. Please try again.';
+            }
+        }
+    } elseif ($action === 'toggle_status') {
+        $instructor_id = (int)($_POST['instructor_id'] ?? 0);
+        try {
+            $pdo->beginTransaction();
+            $lookup = $pdo->prepare(
+                'SELECT i.user_id, u.account_status, i.first_name, i.last_name
+                 FROM instructors i JOIN users u ON i.user_id = u.user_id
+                 WHERE i.instructor_id = ? AND u.role = "instructor"
+                 FOR UPDATE'
+            );
+            $lookup->execute([$instructor_id]);
+            $target = $lookup->fetch();
+            if (!$target) {
+                $pdo->rollBack();
+                set_flash('danger', 'Instructor account not found.');
+            } else {
+                $new_status = $target['account_status'] === 'active' ? 'inactive' : 'active';
+                $update = $pdo->prepare('UPDATE users SET account_status = ? WHERE user_id = ? AND role = "instructor"');
+                $update->execute([$new_status, (int)$target['user_id']]);
+                $audit = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+                $audit->execute([
+                    (int)current_user()['user_id'],
+                    'INSTRUCTOR_ACCOUNT_STATUS',
+                    "Set {$target['first_name']} {$target['last_name']} account to {$new_status}."
+                ]);
+                $pdo->commit();
+                set_flash('success', 'Instructor account ' . ($new_status === 'active' ? 'activated.' : 'deactivated.'));
+                header('Location: instructors.php');
+                exit;
+            }
+        } catch (PDOException $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Instructor account status error: ' . $ex->getMessage());
+            set_flash('danger', 'Unable to update the instructor account status.');
+        }
+    } else {
+        set_flash('danger', 'Invalid instructor account action.');
+        header('Location: instructors.php');
+        exit;
+    }
+}
+
+$edit_instructor = null;
+if ($form_mode === 'edit' && $edit_id > 0) {
+    $edit_stmt = $pdo->prepare(
+        'SELECT i.instructor_id, i.first_name, i.middle_name, i.last_name, i.department,
+                u.username, u.email
+         FROM instructors i JOIN users u ON i.user_id = u.user_id
+         WHERE i.instructor_id = ? AND u.role = "instructor"'
+    );
+    $edit_stmt->execute([$edit_id]);
+    $edit_instructor = $edit_stmt->fetch();
+    if (!$edit_instructor) {
+        $form_mode = '';
+        set_flash('danger', 'Instructor account not found.');
+    }
+}
+
+$page_title = 'Faculty Directory';
 $search = trim($_GET['search'] ?? '');
 $dept_filter = trim($_GET['department'] ?? '');
 
 $dept_stmt = $pdo->query('SELECT DISTINCT department FROM instructors WHERE department IS NOT NULL AND department != "" ORDER BY department ASC');
 $departments = $dept_stmt->fetchAll(PDO::FETCH_COLUMN);
 
-$query = 'SELECT i.instructor_id, i.first_name, i.middle_name, i.last_name, i.department,
+$query = 'SELECT i.instructor_id, i.user_id, i.first_name, i.middle_name, i.last_name, i.department,
                  u.username, u.email, u.account_status,
                  COUNT(DISTINCT c.class_id) AS total_classes,
                  COUNT(DISTINCT sc.student_id) AS total_students_taught,
@@ -31,26 +232,22 @@ $query = 'SELECT i.instructor_id, i.first_name, i.middle_name, i.last_name, i.de
           WHERE 1=1';
 
 $params = [];
-
 if ($search !== '') {
     $query .= ' AND (i.first_name LIKE ? OR i.last_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)';
     $like = "%$search%";
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
+    array_push($params, $like, $like, $like, $like);
 }
-
 if ($dept_filter !== '') {
     $query .= ' AND i.department = ?';
     $params[] = $dept_filter;
 }
-
 $query .= ' GROUP BY i.instructor_id ORDER BY i.last_name ASC, i.first_name ASC';
-
 $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $instructors = $stmt->fetchAll();
+
+$form_values = $form_data ?: ($edit_instructor ?: []);
+require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <!-- Page Header (Donezo Style) -->
@@ -59,12 +256,79 @@ $instructors = $stmt->fetchAll();
         <h1 class="page-title">
             <i class="bi bi-person-badge text-success me-1"></i>Faculty & Instructors
         </h1>
-        <p class="page-subtitle">Inspect faculty rosters, academic departments, and assigned class loads.</p>
+        <p class="page-subtitle">Create and manage professor accounts, departments, and teaching assignments.</p>
     </div>
-    <div>
+    <div class="d-flex align-items-center gap-2">
         <span class="badge bg-secondary px-3 py-2">
             Total Faculty: <strong class="text-dark ms-1"><?php echo count($instructors); ?></strong>
         </span>
+        <?php if ($form_mode === ''): ?>
+            <button type="button" class="btn btn-forest" data-modal-open="#instructorAccountModal">
+                <i class="bi bi-person-plus" aria-hidden="true"></i> Add Account
+            </button>
+        <?php endif; ?>
+    </div>
+</div>
+
+<div class="modal<?php echo $form_mode !== '' ? ' show' : ''; ?>" id="instructorAccountModal" role="dialog" aria-modal="true" aria-labelledby="instructorAccountModalTitle" data-modal-open-on-load="<?php echo $form_mode !== '' ? 'true' : 'false'; ?>">
+    <div class="modal-dialog instructor-account-modal">
+        <form method="POST" action="instructors.php<?php echo $form_mode === 'edit' ? '?edit=' . $edit_id : ($form_mode === 'add' ? '?add=1' : ''); ?>" class="account-form">
+            <div class="modal-header">
+                <div>
+                    <div class="small text-muted mb-1">Faculty account</div>
+                    <h2 class="modal-title" id="instructorAccountModalTitle"><?php echo $form_mode === 'edit' ? 'Manage Professor Account' : 'Add Professor Account'; ?></h2>
+                </div>
+                <button type="button" class="btn-close" data-modal-close aria-label="Close account form"></button>
+            </div>
+            <div class="modal-body">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="<?php echo $form_mode === 'edit' ? 'update' : 'create'; ?>">
+                <?php if ($form_mode === 'edit'): ?>
+                    <input type="hidden" name="instructor_id" value="<?php echo $edit_id; ?>">
+                <?php endif; ?>
+                <?php if ($form_error !== ''): ?>
+                    <div class="alert alert-danger" role="alert"><?php echo e($form_error); ?></div>
+                <?php endif; ?>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="profFirstName">First name</label>
+                        <input class="form-control" id="profFirstName" name="first_name" maxlength="50" autocomplete="given-name" value="<?php echo e($form_values['first_name'] ?? ''); ?>" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="profMiddleName">Middle name</label>
+                        <input class="form-control" id="profMiddleName" name="middle_name" maxlength="50" autocomplete="additional-name" value="<?php echo e($form_values['middle_name'] ?? ''); ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="profLastName">Last name</label>
+                        <input class="form-control" id="profLastName" name="last_name" maxlength="50" autocomplete="family-name" value="<?php echo e($form_values['last_name'] ?? ''); ?>" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="profDepartment">Department</label>
+                        <input class="form-control" id="profDepartment" name="department" maxlength="100" value="<?php echo e($form_values['department'] ?? ''); ?>" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="profEmail">Email</label>
+                        <input class="form-control" id="profEmail" name="email" type="email" maxlength="100" autocomplete="email" value="<?php echo e($form_values['email'] ?? ''); ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="profUsername">Username</label>
+                        <input class="form-control" id="profUsername" name="username" maxlength="50" autocomplete="username" value="<?php echo e($form_values['username'] ?? ''); ?>" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="profPassword"><?php echo $form_mode === 'edit' ? 'Reset password (optional)' : 'Initial password'; ?></label>
+                        <input class="form-control" id="profPassword" name="password" type="password" minlength="8" autocomplete="new-password" <?php echo $form_mode === 'add' || $form_mode === '' ? 'required' : ''; ?>>
+                        <div class="form-text"><?php echo $form_mode === 'edit' ? 'Leave blank to keep the current password.' : 'Use at least 8 characters.'; ?></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-subtle" data-modal-close>Cancel</button>
+                <button type="submit" class="btn btn-forest">
+                    <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    <?php echo $form_mode === 'edit' ? 'Save Account Changes' : 'Create Professor Account'; ?>
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -116,12 +380,13 @@ $instructors = $stmt->fetchAll();
                     <th class="text-center">Assigned Classes</th>
                     <th class="text-center">Students Taught</th>
                     <th class="text-center">Status</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($instructors)): ?>
                     <tr>
-                        <td colspan="8" class="text-center py-5 text-muted">
+                        <td colspan="9" class="text-center py-5 text-muted">
                             <i class="bi bi-person-x fs-2 d-block mb-2 text-subtle"></i>
                             No faculty members match your search criteria.
                         </td>
@@ -163,6 +428,24 @@ $instructors = $stmt->fetchAll();
                                 <?php else: ?>
                                     <span class="badge bg-secondary">Inactive</span>
                                 <?php endif; ?>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-flex justify-content-end gap-1">
+                                    <a href="instructor-records.php?instructor_id=<?php echo (int)$inst['instructor_id']; ?>" class="btn btn-subtle btn-sm" aria-label="View records for <?php echo e($inst['first_name'] . ' ' . $inst['last_name']); ?>">
+                                        <i class="bi bi-journal-text" aria-hidden="true"></i> Records
+                                    </a>
+                                    <a href="instructors.php?edit=<?php echo (int)$inst['instructor_id']; ?>#instructorAccountModal" class="btn btn-subtle btn-sm" aria-label="Manage <?php echo e($inst['first_name'] . ' ' . $inst['last_name']); ?> account">
+                                        <i class="bi bi-pencil-square" aria-hidden="true"></i> Manage
+                                    </a>
+                                    <form method="POST" action="instructors.php" onsubmit="return confirm('<?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?> this professor account?');">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="toggle_status">
+                                        <input type="hidden" name="instructor_id" value="<?php echo (int)$inst['instructor_id']; ?>">
+                                        <button type="submit" class="btn btn-subtle btn-sm <?php echo $inst['account_status'] === 'active' ? 'text-danger' : 'text-success'; ?>">
+                                            <?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>

@@ -171,10 +171,15 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Sessions List (Clean Light Data Table) -->
-    <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card" id="sessionsHistoryCard">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><i class="bi bi-list-ul me-2 text-success"></i>Session History & Attendance</span>
-            <span class="badge bg-secondary"><?php echo count($sessions); ?> total sessions</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-secondary"><?php echo count($sessions); ?> total sessions</span>
+                <button type="button" class="btn btn-subtle btn-sm" data-fullscreen-target="#sessionsHistoryCard" aria-expanded="false" aria-label="View class sessions in full screen" title="Full screen mode">
+                    <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+                </button>
+            </div>
         </div>
         <div class="table-responsive table-responsive-sticky" style="max-height: 550px;">
             <table class="table table-hover align-middle mb-0">
@@ -220,7 +225,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <td>
                                     <?php if ($sess['attendance_count'] > 0): ?>
                                         <span class="badge bg-success">
-                                            <i class="bi bi-check-circle me-1"></i><?php echo $sess['attendance_count']; ?> Records Logged
+                                            <i class="bi bi-lock-fill me-1"></i><?php echo $sess['attendance_count']; ?> Records Locked
                                         </span>
                                     <?php else: ?>
                                         <span class="badge bg-warning">
@@ -230,11 +235,16 @@ require_once __DIR__ . '/../includes/header.php';
                                 </td>
                                 <td class="text-center">
                                     <div class="btn-group btn-group-sm">
-                                        <a href="attendance.php?class_id=<?php echo $class_id; ?>&session_id=<?php echo $sess['session_id']; ?>"
-                                           class="btn btn-subtle" title="Record Attendance">
-                                            <i class="bi bi-calendar-check text-success me-1"></i> Record
-                                        </a>
-                                        <?php if ($sess['attendance_count'] == 0): ?>
+                                        <?php if ($sess['attendance_count'] > 0): ?>
+                                            <a href="attendance.php?class_id=<?php echo $class_id; ?>&session_id=<?php echo $sess['session_id']; ?>"
+                                               class="btn btn-subtle" title="View Attendance (Read-Only)">
+                                                <i class="bi bi-eye text-secondary me-1"></i> View (Read-Only)
+                                            </a>
+                                        <?php else: ?>
+                                            <a href="attendance.php?class_id=<?php echo $class_id; ?>&session_id=<?php echo $sess['session_id']; ?>"
+                                               class="btn btn-subtle" title="Record Attendance">
+                                                <i class="bi bi-calendar-check text-success me-1"></i> Record
+                                            </a>
                                             <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this session?');">
                                                 <input type="hidden" name="action" value="delete">
                                                 <input type="hidden" name="session_id" value="<?php echo $sess['session_id']; ?>">

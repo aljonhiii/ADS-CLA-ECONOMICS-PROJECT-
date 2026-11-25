@@ -7,6 +7,8 @@
  */
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/grading_scale.php';
 require_role(['instructor']);
 
 $pdo = db_connect();
@@ -75,6 +77,14 @@ if ($class_id > 0) {
     $students = $stmt->fetchAll();
 }
 
+$has_finalized = false;
+foreach ($students as $student_row) {
+    if (!empty($student_row['finalized_at'])) {
+        $has_finalized = true;
+        break;
+    }
+}
+
 // Fetch existing scores: [student_class_id][component_id] => score
 $existing_grades = [];
 if ($class_id > 0 && !empty($students)) {
@@ -89,12 +99,40 @@ if ($class_id > 0 && !empty($students)) {
     }
 }
 
+$students_by_enrollment = [];
+foreach ($students as $student_row) {
+    $students_by_enrollment[(int)$student_row['student_class_id']] = $student_row;
+}
+$components_by_id = [];
+foreach ($components as $component_row) {
+    $components_by_id[(int)$component_row['component_id']] = $component_row;
+}
+
 // Handle save POST
+$submitted_scores = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     verify_csrf();
+    $lock_check = $pdo->prepare(
+        'SELECT COUNT(*)
+         FROM final_grades fg
+         JOIN student_classes sc ON fg.student_class_id = sc.student_class_id
+         WHERE sc.class_id = ? AND fg.finalized_at IS NOT NULL'
+    );
+    $lock_check->execute([$class_id]);
+    if ((int)$lock_check->fetchColumn() > 0) {
+        set_flash('warning', 'This class is locked. Use Unlock Grades on the Finalize Grades page before editing scores.');
+        header("Location: grades.php?class_id=$class_id");
+        exit;
+    }
+
     $scores_input = $_POST['scores'] ?? [];
+    if (!is_array($scores_input)) {
+        $scores_input = [];
+    }
+    $submitted_scores = $scores_input;
     $errors = [];
     $saved_count = 0;
+    $grade_events = [];
 
     // Component max score map
     $comp_max = [];
@@ -121,24 +159,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
         foreach ($scores_input as $sc_id => $comp_scores) {
             $sc_id = (int)$sc_id;
             if (!isset($valid_sc_ids[$sc_id])) continue;
+            if (!is_array($comp_scores)) {
+                $errors[] = 'Invalid score data submitted for a student.';
+                continue;
+            }
 
             foreach ($comp_scores as $comp_id => $val) {
                 $comp_id = (int)$comp_id;
                 if (!isset($comp_max[$comp_id])) continue;
 
+                if (!is_scalar($val)) {
+                    $errors[] = "Invalid score submitted for component ID {$comp_id}.";
+                    continue;
+                }
                 $val = trim((string)$val);
+                $has_previous_score = isset($existing_grades[$sc_id]) && array_key_exists($comp_id, $existing_grades[$sc_id]);
+                $previous_score = $has_previous_score ? (float)$existing_grades[$sc_id][$comp_id] : null;
+                $student_row = $students_by_enrollment[$sc_id];
+                $component_row = $components_by_id[$comp_id];
+                $student_name = trim($student_row['first_name'] . ' ' . $student_row['last_name']);
                 if ($val === '') {
                     // Empty score - delete record if existed
                     $stmt_delete->execute([$sc_id, $comp_id]);
+                    if ($has_previous_score) {
+                        $grade_events[] = [
+                            'student_id' => (int)$student_row['student_id'],
+                            'type' => 'grade_cleared',
+                            'message' => "Grade cleared for {$student_name}: {$component_row['component_name']} in {$current_class['subject_code']}."
+                        ];
+                    }
                 } else {
+                    if (!is_numeric($val) || !is_finite((float)$val)) {
+                        $errors[] = "Score must be a valid number for component ID {$comp_id}.";
+                        continue;
+                    }
                     $num_val = (float)$val;
                     $max = $comp_max[$comp_id];
                     if ($num_val < 0 || $num_val > $max) {
                         $errors[] = "Score {$num_val} exceeds range [0 - {$max}] for component ID {$comp_id}.";
                         continue;
                     }
+                    if (round($num_val, 2) !== $num_val) {
+                        $errors[] = "Score must have no more than two decimal places for component ID {$comp_id}.";
+                        continue;
+                    }
                     $stmt_upsert->execute([$sc_id, $comp_id, $num_val]);
                     $saved_count++;
+                    if (!$has_previous_score || number_format($previous_score, 2, '.', '') !== number_format($num_val, 2, '.', '')) {
+                        $grade_events[] = [
+                            'student_id' => (int)$student_row['student_id'],
+                            'type' => $has_previous_score ? 'grade_updated' : 'grade_added',
+                            'message' => 'Grade ' . ($has_previous_score ? 'updated' : 'added') . " for {$student_name}: {$component_row['component_name']} {$num_val}/{$comp_max[$comp_id]} in {$current_class['subject_code']}."
+                        ];
+                    }
                 }
             }
         }
@@ -147,6 +220,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
             $pdo->rollBack();
             set_flash('danger', 'Validation failed: ' . implode('<br>', array_map('e', array_slice($errors, 0, 5))));
         } else {
+            if (!empty($grade_events)) {
+                $user = current_user();
+                $recipient_ids = grade_notification_recipients($pdo, (int)$user['user_id']);
+                foreach ($grade_events as $grade_event) {
+                    create_grade_notifications(
+                        $pdo,
+                        $recipient_ids,
+                        (int)$user['user_id'],
+                        $grade_event['student_id'],
+                        $grade_event['type'],
+                        $grade_event['message']
+                    );
+                }
+            }
+
             // Log audit
             $user = current_user();
             $log_stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
@@ -168,15 +256,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
         error_log('Grade save error: ' . $ex->getMessage());
         $debug_msg = (defined('APP_DEBUG') && APP_DEBUG) ? ': ' . $ex->getMessage() : '.';
         set_flash('danger', 'Failed to save grades' . $debug_msg);
-    }
-}
-
-// Check if any student already has finalized grades
-$has_finalized = false;
-foreach ($students as $st) {
-    if (!empty($st['finalized_at'])) {
-        $has_finalized = true;
-        break;
     }
 }
 
@@ -250,12 +329,14 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 
     <?php if ($has_finalized): ?>
-        <div class="alert alert-info border-0 shadow-sm d-flex align-items-center mb-4">
-            <i class="bi bi-info-circle-fill me-2 fs-5 text-info"></i>
-            <div>
-                <strong>Notice:</strong> Some or all students in this class already have finalized grades. 
-                If you update component scores, remember to visit <a href="finalize-grades.php?class_id=<?php echo $class_id; ?>" class="alert-link text-decoration-underline">Finalize Grades</a> to recalculate.
+        <div class="alert alert-warning border-0 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-lock-fill me-1 fs-5 text-warning"></i>
+                <div>
+                    <strong>Grades are locked.</strong> Unlock the class before editing scores; saved final grades will return to INC/Pending and need to be finalized again.
+                </div>
             </div>
+            <a href="finalize-grades.php?class_id=<?php echo $class_id; ?>" class="btn btn-sm btn-subtle">Unlock Grades</a>
         </div>
     <?php endif; ?>
 
@@ -281,32 +362,10 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted mb-0">There are no students enrolled in this class yet.</p>
         </div>
     <?php else: ?>
-        <!-- Keyboard Shortcut Helper Bar (UI/UX Pro Max) -->
-        <div class="ams-shortcut-helper mb-3">
-            <div class="d-flex align-items-center gap-1 fw-bold text-dark">
-                <i class="bi bi-keyboard me-1 text-primary"></i> Spreadsheet Shortcuts:
-            </div>
-            <div>
-                <span class="ams-kbd">↑</span> <span class="ams-kbd">↓</span> or <span class="ams-kbd">Enter</span> Next/Prev Student
-            </div>
-            <div>
-                <span class="ams-kbd">←</span> <span class="ams-kbd">→</span> Next/Prev Component
-            </div>
-            <div>
-                <span class="ams-kbd">Esc</span> Revert Edit
-            </div>
-            <div>
-                <span class="ams-kbd">Ctrl+S</span> Sync & Save
-            </div>
-            <div>
-                <span class="ams-kbd">/</span> Jump to Search
-            </div>
-        </div>
-
         <!-- Grades Matrix Form -->
         <form method="POST" action="grades.php?class_id=<?php echo $class_id; ?>" id="gradesMatrixForm">
             <?php echo csrf_field(); ?>
-            <div class="card shadow-sm border-0 mb-4">
+            <div class="card shadow-sm border-0 mb-4" id="gradeMatrixCard">
                 <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div class="d-flex align-items-center gap-3">
                         <div>
@@ -314,22 +373,31 @@ require_once __DIR__ . '/../includes/header.php';
                                 <i class="bi bi-table me-2 text-primary"></i>Grade Entry Matrix
                             </h6>
                             <small class="text-muted">
-                                <span data-count-for="gradesMatrixTable"><?php echo count($students); ?> Enrolled Students</span> &bull; <?php echo count($components); ?> Components
+                                <span data-count-for="gradesMatrixTable"><?php echo count($students); ?> students</span> &bull; <?php echo count($components); ?> Components
                             </small>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <div class="input-group input-group-sm" style="max-width: 240px;">
                             <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                            <input type="text" class="form-control form-control-sm border-start-0" placeholder="Filter student..." data-table-search="gradesMatrixTable">
+                            <input type="text" class="form-control form-control-sm border-start-0" placeholder="Filter student..." aria-label="Filter students in grade matrix" data-table-search="gradesMatrixTable">
                         </div>
-                        <button type="submit" class="btn btn-forest btn-sm">
-                            <i class="bi bi-check-lg me-1"></i> Save All Grades
+                        <button type="button" class="btn btn-subtle btn-sm" id="gradeMatrixExpand" aria-label="Expand grade entry" aria-expanded="false" aria-controls="gradeMatrixScrollArea" title="Expand grade entry">
+                            <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i>
                         </button>
+                        <?php if (!$has_finalized): ?>
+                            <button type="submit" class="btn btn-forest btn-sm">
+                                <i class="bi bi-check-lg me-1"></i> Save All Grades
+                            </button>
+                        <?php else: ?>
+                            <a href="finalize-grades.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle btn-sm">
+                                <i class="bi bi-unlock me-1"></i> Unlock Grades
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
-                <div class="table-responsive table-responsive-sticky">
-                    <table class="table table-hover align-middle mb-0" id="gradesMatrixTable">
+                <div class="table-responsive table-responsive-sticky" id="gradeMatrixScrollArea">
+                            <table class="table table-hover align-middle mb-0" id="gradesMatrixTable" data-college-grade-scale="<?php echo e(json_encode(college_grade_scale())); ?>">
                         <thead class="table-light">
                             <tr>
                                 <th style="width: 50px;">#</th>
@@ -343,7 +411,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <small class="text-muted d-block mt-1">Max: <?php echo number_format($comp['maximum_score'], 1); ?></small>
                                     </th>
                                 <?php endforeach; ?>
-                                <th class="text-center" style="min-width: 140px;">Final Status</th>
+                                <th class="text-center" style="min-width: 190px;">Saved Status / Preview</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -351,7 +419,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 $student_full_name = $st['last_name'] . ', ' . $st['first_name'];
                                 $is_failing = (($st['final_status'] ?? '') === 'Fail');
                             ?>
-                                <tr class="<?php echo $is_failing ? 'row-fail' : ''; ?>" data-sc-id="<?php echo $st['student_class_id']; ?>" data-threshold="<?php echo (float)$current_class['passing_threshold']; ?>">
+                                <tr class="<?php echo $is_failing ? 'row-fail' : ''; ?>" data-sc-id="<?php echo $st['student_class_id']; ?>" data-threshold="<?php echo (float)$current_class['passing_threshold']; ?>" data-weights-valid="<?php echo abs($total_weight - 100.0) < 0.01 ? 'true' : 'false'; ?>">
                                     <td class="text-muted"><?php echo $idx + 1; ?></td>
                                     <td>
                                         <span class="badge bg-secondary font-monospace">
@@ -371,7 +439,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     <?php foreach ($components as $comp): 
                                         $sc_id = $st['student_class_id'];
                                         $c_id = $comp['component_id'];
-                                        $val = isset($existing_grades[$sc_id][$c_id]) ? $existing_grades[$sc_id][$c_id] : '';
+                                        $posted_row = $submitted_scores[$sc_id] ?? null;
+                                        $val = is_array($posted_row) && array_key_exists($c_id, $posted_row)
+                                            ? $posted_row[$c_id]
+                                            : ($existing_grades[$sc_id][$c_id] ?? '');
+                                        $val = is_scalar($val) ? (string)$val : '';
                                         $max = (float)$comp['maximum_score'];
                                         $wt  = (float)$comp['weight_percentage'];
                                     ?>
@@ -382,26 +454,41 @@ require_once __DIR__ . '/../includes/header.php';
                                                    step="0.01" 
                                                    min="0" 
                                                    max="<?php echo $max; ?>" 
+                                                   <?php echo $has_finalized ? 'readonly aria-readonly="true"' : ''; ?>
                                                    value="<?php echo ($val !== '') ? e($val) : ''; ?>"
                                                    placeholder="0 - <?php echo $max; ?>"
                                                    data-max="<?php echo $max; ?>"
                                                    data-weight="<?php echo $wt; ?>"
                                                    data-sc-id="<?php echo $sc_id; ?>"
                                                    data-comp-id="<?php echo $c_id; ?>"
-                                                   data-student-name="<?php echo e($student_full_name); ?>">
+                                                   data-student-name="<?php echo e($student_full_name); ?>"
+                                                   aria-label="Score for <?php echo e($student_full_name); ?>, <?php echo e($comp['component_name']); ?>, maximum <?php echo number_format($max, 2); ?>"
+                                                   aria-invalid="false">
                                         </td>
                                     <?php endforeach; ?>
                                     <td class="text-center">
+                                        <div class="d-flex flex-column align-items-center gap-1">
+                                            <span class="small text-muted">Saved</span>
                                         <?php if (!empty($st['final_status'])): ?>
                                             <?php 
                                                 $badge_cls = $st['final_status'] === 'Pass' ? 'bg-success' : ($st['final_status'] === 'Fail' ? 'bg-danger' : 'bg-warning');
+                                                $saved_college_grade = college_grade_from_percentage(
+                                                    $st['final_grade'] !== null ? (float)$st['final_grade'] : null,
+                                                    $st['final_status']
+                                                );
                                             ?>
                                             <span class="badge <?php echo $badge_cls; ?> student-status-badge" data-sc-id="<?php echo $st['student_class_id']; ?>">
-                                                <?php echo e($st['final_status']); ?> (<?php echo number_format($st['final_grade'], 1); ?>%)
+                                                <?php echo e($st['final_status']); ?> · <?php echo e($saved_college_grade); ?>
                                             </span>
+                                            <?php if ($st['final_grade'] !== null): ?>
+                                                <small class="text-muted"><?php echo number_format((float)$st['final_grade'], 1); ?>%</small>
+                                            <?php endif; ?>
                                         <?php else: ?>
                                             <span class="badge bg-secondary student-status-badge" data-sc-id="<?php echo $st['student_class_id']; ?>">Unfinalized</span>
                                         <?php endif; ?>
+                                            <span class="small text-muted mt-1">Current scores</span>
+                                            <span class="badge bg-light text-secondary student-preview-badge" aria-live="polite">No scores entered</span>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -410,32 +497,17 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="card-footer bg-white border-top d-flex flex-wrap justify-content-between align-items-center py-3 gap-2">
                     <span class="text-muted small">
-                        <i class="bi bi-lightbulb me-1 text-primary"></i> Tip: Leave a cell blank if the score is not yet graded. Max values are validated on submission.
+                        <i class="bi bi-lightbulb me-1 text-primary"></i> Leave a cell blank if it is not yet graded. Scores must be valid numbers within each component maximum.
                     </span>
-                    <button type="submit" class="btn btn-forest px-4">
-                        <i class="bi bi-check-lg me-1"></i> Save All Grades
-                    </button>
+                    <?php if ($has_finalized): ?>
+                        <a href="finalize-grades.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle">
+                            <i class="bi bi-unlock me-1"></i> Unlock Grades
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
         </form>
     <?php endif; ?>
 <?php endif; ?>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    const inputs = document.querySelectorAll('.score-input');
-    inputs.forEach(input => {
-        input.addEventListener('input', function() {
-            const max = parseFloat(this.getAttribute('data-max'));
-            const val = parseFloat(this.value);
-            if (val > max) {
-                this.classList.add('is-invalid');
-            } else {
-                this.classList.remove('is-invalid');
-            }
-        });
-    });
-});
-</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

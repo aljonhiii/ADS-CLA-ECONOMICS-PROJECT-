@@ -33,6 +33,64 @@
     background: var(--bg-surface); color: var(--text-secondary); transition: var(--transition);
 }
 .icon-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.notification-toggle { position: relative; }
+.notification-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    color: #fff;
+    background: var(--danger-solid);
+    border: 2px solid var(--bg-surface);
+    border-radius: var(--radius-pill);
+    font-size: .62rem;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+}
+.notification-menu {
+    width: 360px;
+    max-width: calc(100vw - 1.5rem);
+    max-height: min(440px, calc(100vh - var(--navbar-height) - 1rem));
+    overflow-y: auto;
+}
+.notification-menu-heading {
+    padding: .7rem 1rem;
+    color: var(--text-primary);
+    border-bottom: 1px solid var(--border-color);
+    font-size: .875rem;
+    font-weight: 700;
+}
+.notification-item {
+    display: flex;
+    width: 100%;
+    gap: .65rem;
+    padding: .75rem 1rem;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+}
+.notification-item:hover,
+.notification-item:focus-visible { background: var(--bg-subtle); }
+.notification-item.is-unread { background: var(--bg-surface-alt); }
+.notification-dot {
+    width: 7px;
+    height: 7px;
+    margin-top: .42rem;
+    flex: 0 0 7px;
+    background: transparent;
+    border-radius: 50%;
+}
+.notification-item.is-unread .notification-dot { background: var(--forest-600); }
+.notification-content { display: grid; gap: .3rem; min-width: 0; }
+.notification-message { font-size: .82rem; line-height: 1.4; }
+.notification-time { color: var(--text-muted); font-size: .7rem; }
+.notification-empty { padding: 1rem; color: var(--text-muted); font-size: .82rem; }
 
 /* User menu (replaces Bootstrap's dropdown; behavior is in script.js) */
 .dropdown { position: relative; }
@@ -98,16 +156,14 @@ button.user-profile-pill {
 .sidebar .nav-link:hover i { color: var(--forest-800); }
 .sidebar .nav-link.active { background: var(--forest-800); color: #fff; box-shadow: 0 4px 12px rgba(15,63,51,.22); }
 .sidebar .nav-link.active i { color: #fff; }
-
-.sidebar-footer {
-    margin-top: auto; padding: .9rem 1rem; border-radius: var(--radius-lg);
-    color: #fff; background: linear-gradient(145deg, var(--forest-900), var(--forest-800));
+.sidebar-legal {
+    margin-top: auto;
+    padding: .9rem .25rem .1rem;
+    color: var(--text-muted);
+    font-size: .68rem;
+    line-height: 1.4;
+    text-align: center;
 }
-.sidebar-footer .term-chip {
-    display: inline-block; padding: .1rem .55rem; border-radius: var(--radius-pill);
-    background: #fff; color: var(--text-primary); font-size: .65rem; font-weight: 700;
-}
-.sidebar-footer .meta { font-size: .72rem; line-height: 1.35; color: rgba(255,255,255,.7); }
 
 .sidebar-overlay {
     position: fixed; inset: 0; z-index: 1025;
