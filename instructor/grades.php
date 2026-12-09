@@ -127,7 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 
     $scores_input = $_POST['scores'] ?? [];
     if (!is_array($scores_input)) {
-        $scores_input = [];
+        http_response_code(422);
+        exit('Expected a grade matrix.');
     }
     $submitted_scores = $scores_input;
     $errors = [];
@@ -145,6 +146,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 
     try {
         $pdo->beginTransaction();
+        if (!lock_gradebook($pdo, $class_id) || gradebook_is_finalized($pdo, $class_id)) {
+            $pdo->rollBack();
+            set_flash('warning', 'Unlock finalized grades before editing scores.');
+            header("Location: grades.php?class_id=$class_id");
+            exit;
+        }
 
         $stmt_upsert = $pdo->prepare(
             'INSERT INTO grades (student_class_id, component_id, score)
@@ -158,20 +165,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 
         foreach ($scores_input as $sc_id => $comp_scores) {
             $sc_id = (int)$sc_id;
-            if (!isset($valid_sc_ids[$sc_id])) continue;
-            if (!is_array($comp_scores)) {
-                $errors[] = 'Invalid score data submitted for a student.';
+            if (!isset($valid_sc_ids[$sc_id]) || !is_array($comp_scores)) {
+                $errors[] = 'Invalid enrollment or grade row.';
                 continue;
             }
 
             foreach ($comp_scores as $comp_id => $val) {
                 $comp_id = (int)$comp_id;
-                if (!isset($comp_max[$comp_id])) continue;
-
-                if (!is_scalar($val)) {
-                    $errors[] = "Invalid score submitted for component ID {$comp_id}.";
+                if (!isset($comp_max[$comp_id]) || !is_scalar($val)) {
+                    $errors[] = 'Invalid component or score.';
                     continue;
                 }
+
                 $val = trim((string)$val);
                 $has_previous_score = isset($existing_grades[$sc_id]) && array_key_exists($comp_id, $existing_grades[$sc_id]);
                 $previous_score = $has_previous_score ? (float)$existing_grades[$sc_id][$comp_id] : null;

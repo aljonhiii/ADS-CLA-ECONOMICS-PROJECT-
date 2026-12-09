@@ -130,3 +130,12 @@ All seeded accounts use the default password: **`password123`**
   - `api/save_attendance.php`
   - `api/save_component.php`
   - `api/mark_notification_read.php`
+
+## IS-0001 and IS-0002
+
+Apply schema/migrations/001_reporting_views.sql to the application schema before using the reporting pages. For existing installations, also follow the team notification migration instructions in [Local migrations](docs/local-migration.md).
+
+- [API validation](docs/api-validation.md)
+- [SQL inventory](docs/sql-inventory.md)
+- [Isolated fixture and manual verification](docs/manual-verification.md)
+- [Original submission and evidence](docs/submission.md)

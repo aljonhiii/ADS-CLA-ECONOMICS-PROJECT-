@@ -7,8 +7,9 @@
  */
 
 $page_title = 'Attendance Audit';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 
@@ -96,6 +97,7 @@ $summary_sql = 'SELECT
 FROM attendance a
 JOIN class_sessions cs ON a.session_id = cs.session_id
 JOIN classes c ON cs.class_id = c.class_id
+JOIN student_classes sc ON a.student_class_id = sc.student_class_id AND sc.class_id = cs.class_id
 WHERE 1=1';
 
 $summary_params = [];

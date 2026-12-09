@@ -14,6 +14,21 @@ ob_start();
 require_once __DIR__ . '/../includes/permissions.php';
 require_role(['instructor']);
 
+/**
+ * Duplicate student/class pairs are an idempotent retry. Propagate other failures.
+ */
+function insert_class_enrollment(PDOStatement $stmt, int $student_id, int $class_id): bool {
+    try {
+        $stmt->execute([$student_id, $class_id]);
+        return true;
+    } catch (PDOException $e) {
+        if ((int)($e->errorInfo[1] ?? 0) !== 1062) {
+            throw $e;
+        }
+        return false;
+    }
+}
+
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);
 $inst_id = (int)$instructor['instructor_id'];
@@ -120,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                     'INSERT INTO students (user_id, student_number, first_name, middle_name, last_name, yr_section)
                      VALUES (?, ?, ?, ?, ?, ?)'
                 );
-                $sc_stmt   = $pdo->prepare('INSERT IGNORE INTO student_classes (student_id, class_id) VALUES (?, ?)');
+                $sc_stmt   = $pdo->prepare('INSERT INTO student_classes (student_id, class_id) VALUES (?, ?)');
                 $a_stmt    = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
                 $pwd_hash  = password_hash('password123', PASSWORD_DEFAULT);
 
@@ -162,8 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                         $student_id = (int)$pdo->lastInsertId();
                     }
 
-                    $sc_stmt->execute([$student_id, $class_id]);
-                    if ($sc_stmt->rowCount() > 0) {
+                    if (insert_class_enrollment($sc_stmt, $student_id, $class_id)) {
                         $enrolled_count++;
                         $a_stmt->execute([
                             current_user()['user_id'],
@@ -192,7 +206,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                     $pdo->rollBack();
                 }
                 error_log('Enrollment error: ' . $e->getMessage());
-                set_flash('danger', 'Failed to enroll student(s): ' . $e->getMessage());
+                set_flash('danger', 'Failed to enroll student(s).');
             }
         }
         header("Location: students.php?class_id=$class_id");
@@ -202,7 +216,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     // ─── ACTION B: Remove Student Enrollment from this Class ──
     elseif ($action === 'unenroll') {
         $sc_id = (int)($_POST['student_class_id'] ?? 0);
-        if ($sc_id > 0) {
+        try {
+            $pdo->beginTransaction();
             $stmt = $pdo->prepare('DELETE FROM student_classes WHERE student_class_id = ? AND class_id = ?');
             $stmt->execute([$sc_id, $class_id]);
             if ($stmt->rowCount() > 0) {
@@ -214,6 +229,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                 ]);
                 set_flash('info', 'Student removed from class enrollment.');
             }
+            $pdo->commit();
+        } catch (PDOException $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Unenrollment failed: ' . $ex->getMessage());
+            set_flash('danger', 'Unable to remove enrollment. Check whether it has attendance or grade records.');
         }
         header("Location: students.php?class_id=$class_id");
         exit;
@@ -224,12 +246,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 $enrolled_students = [];
 if ($class_id > 0) {
     $stmt = $pdo->prepare(
-        'SELECT sc.student_class_id, st.student_id, st.student_number, st.first_name, st.middle_name, st.last_name,
+        'SELECT st.student_class_id, st.student_id, st.student_number, st.first_name, st.middle_name, st.last_name,
                 st.yr_section, u.email, u.username
-         FROM student_classes sc
-         JOIN students st ON sc.student_id = st.student_id
-         JOIN users u ON st.user_id = u.user_id
-         WHERE sc.class_id = ?
+         FROM v_class_roster st
+         JOIN students s ON s.student_id = st.student_id
+         JOIN users u ON u.user_id = s.user_id
+         WHERE st.class_id = ?
          ORDER BY st.last_name ASC, st.first_name ASC'
     );
     $stmt->execute([$class_id]);

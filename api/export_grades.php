@@ -54,10 +54,11 @@ $students = $s_stmt->fetchAll();
 
 // Fetch all recorded grades for this class
 $g_stmt = $pdo->prepare(
-    'SELECT g.student_id, g.component_id, g.score
+    'SELECT sc.student_id, g.component_id, g.score
      FROM grades g
-     JOIN grading_components gc ON g.component_id = gc.component_id
-     WHERE gc.class_id = ?'
+     JOIN student_classes sc ON sc.student_class_id = g.student_class_id
+     JOIN grading_components gc ON gc.component_id = g.component_id AND gc.class_id = sc.class_id
+     WHERE sc.class_id = ?'
 );
 $g_stmt->execute([$class_id]);
 $gradeRecords = $g_stmt->fetchAll();
@@ -88,7 +89,7 @@ fputcsv($out, []); // Blank line
 // Headers row
 $headerRow = ['#', 'Student Number', 'Student Name', 'Year & Section'];
 foreach ($components as $c) {
-    $headerRow[] = $c['component_name'] . ' (' . $c['weight_percentage'] . '%, Max ' . $c['max_score'] . ')';
+    $headerRow[] = $c['component_name'] . ' (' . $c['weight_percentage'] . '%, Max ' . $c['maximum_score'] . ')';
 }
 $headerRow[] = 'Weighted Average (%)';
 $headerRow[] = 'Status';
@@ -109,27 +110,31 @@ foreach ($students as $idx => $st) {
     ];
 
     $weightedSum = 0.0;
-    $totalWeightScored = 0.0;
+    $totalWeight = 0.0;
+    $allGraded = !empty($components);
 
     foreach ($components as $c) {
         $cid = (int)$c['component_id'];
-        $maxScore = (float)$c['max_score'] ?: 100.0;
+        $maxScore = (float)$c['maximum_score'] ?: 100.0;
         $weight = (float)$c['weight_percentage'];
+        $totalWeight += $weight;
 
         if (isset($gradesMatrix[$sid][$cid])) {
             $score = $gradesMatrix[$sid][$cid];
             $row[] = number_format($score, 2);
             $percentage = ($maxScore > 0) ? ($score / $maxScore) * 100.0 : 0.0;
             $weightedSum += ($percentage * ($weight / 100.0));
-            $totalWeightScored += $weight;
         } else {
             $row[] = '-';
+            $allGraded = false;
         }
     }
 
-    $finalAverage = $totalWeightScored > 0 ? $weightedSum : 0.0;
+    $finalAverage = round($weightedSum, 2);
     $row[] = number_format($finalAverage, 2) . '%';
-    $row[] = ($finalAverage >= $threshold) ? 'PASSED' : 'FAILED';
+    $row[] = $allGraded && abs($totalWeight - 100.0) < 0.01
+        ? ($finalAverage >= $threshold ? 'PASSED' : 'FAILED')
+        : 'PENDING';
 
     fputcsv($out, $row);
 }
