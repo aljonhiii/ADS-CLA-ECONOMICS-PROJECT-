@@ -57,7 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <div class="auth-form-container">
-                <p class="auth-intro">Sign in with your institutional credentials to access class records, grading, and oversight tools.</p>
+                <div class="auth-eyebrow">WELCOME BACK</div>
+                <h1 class="auth-title">Sign In</h1>
+                <p class="auth-intro">Sign in to continue to your academic portal.</p>
 
                 <!-- Error Message -->
                 <?php if ($error): ?>
@@ -72,19 +74,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <form method="POST" action="" autocomplete="on">
                     <div class="mb-3">
                         <label for="username" class="form-label">Username</label>
-                        <input type="text" class="form-control" id="username" name="username"
-                               value="<?php echo htmlspecialchars($_POST['username'] ?? ''); ?>"
-                               placeholder="Enter your username" required autofocus>
+                        <div class="auth-input-group">
+                            <i class="bi bi-person auth-input-icon" aria-hidden="true"></i>
+                            <input type="text" class="form-control" id="username" name="username"
+                                   value="<?php echo htmlspecialchars($_POST['username'] ?? ''); ?>"
+                                   placeholder="Enter your username" required autofocus>
+                        </div>
                     </div>
 
-                    <div class="mb-3">
+                    <div class="mb-2">
                         <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control" id="password" name="password"
-                               placeholder="Enter your password" required>
+                        <div class="auth-input-group">
+                            <i class="bi bi-lock auth-input-icon" aria-hidden="true"></i>
+                            <input type="password" class="form-control" id="password" name="password"
+                                   placeholder="Enter your password" required>
+                            <button type="button" class="auth-password-toggle" id="togglePasswordBtn" aria-label="Show password">
+                                Show
+                            </button>
+                        </div>
                     </div>
 
-                    <button type="submit" class="btn btn-forest w-100">Sign In</button>
+                    <div class="auth-options-row">
+                        <label class="auth-remember">
+                            <input type="checkbox" name="remember_me" value="1">
+                            <span>Remember me</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-forest w-100 auth-submit-btn">
+                        <span>Sign In</span>
+                        <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                    </button>
                 </form>
+
+                <div class="auth-card-divider"></div>
 
                 <?php if (defined('APP_DEBUG') && APP_DEBUG): ?>
                 <div class="auth-debug-credentials">
@@ -145,5 +168,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script src="<?php echo APP_BASE; ?>/assets/js/script.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const toggleBtn = document.getElementById('togglePasswordBtn');
+    const passwordInput = document.getElementById('password');
+    if (toggleBtn && passwordInput) {
+        toggleBtn.addEventListener('click', function () {
+            const isHidden = passwordInput.type === 'password';
+            passwordInput.type = isHidden ? 'text' : 'password';
+            toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+            toggleBtn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        });
+    }
+});
+</script>
 </body>
 </html>

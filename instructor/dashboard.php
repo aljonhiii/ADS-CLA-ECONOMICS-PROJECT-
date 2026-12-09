@@ -152,6 +152,30 @@ $recent_classes = $stmt->fetchAll();
     </div>
 </div>
 
+<!-- Quick Faculty Workflow -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <a href="<?php echo APP_BASE; ?>/instructor/students.php" class="btn btn-subtle w-100 justify-content-start py-2.5">
+            <i class="bi bi-person-lines-fill text-success"></i><span>Class Rosters</span>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="<?php echo APP_BASE; ?>/instructor/sessions.php" class="btn btn-subtle w-100 justify-content-start py-2.5">
+            <i class="bi bi-calendar-event text-success"></i><span>Class Sessions</span>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="<?php echo APP_BASE; ?>/instructor/grading-components.php" class="btn btn-subtle w-100 justify-content-start py-2.5">
+            <i class="bi bi-sliders text-success"></i><span>Grading Weights</span>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="<?php echo APP_BASE; ?>/instructor/finalize-grades.php" class="btn btn-subtle w-100 justify-content-start py-2.5">
+            <i class="bi bi-check-circle text-success"></i><span>Finalize &amp; Lock</span>
+        </a>
+    </div>
+</div>
+
 <!-- Recent Classes Table (Clean Light Data Table) -->
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">

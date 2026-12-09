@@ -1,4 +1,4 @@
-﻿/* Login page: full-height split with a quiet form panel and unframed image. */
+/* Login page: full-height split with a quiet form panel and unframed image. */
 .auth-login-page {
     margin: 0;
     min-width: 320px;
@@ -296,4 +296,131 @@
 @media (prefers-reduced-motion: reduce) {
     .auth-copy-track { transition: none; }
     .auth-carousel-indicator::before { transition: none; }
+}
+
+/* ─── Sign-In Card Enhancements (Home Economics Green) ─── */
+.auth-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--forest-600);
+    margin-bottom: 0.25rem;
+}
+
+.auth-title {
+    font-family: var(--font-body);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.35rem;
+    letter-spacing: -0.02em;
+}
+
+.auth-input-group {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.auth-input-icon {
+    position: absolute;
+    left: 0.9rem;
+    color: var(--text-muted);
+    font-size: 1rem;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.auth-input-group .form-control {
+    padding-left: 2.55rem;
+    padding-right: 3.25rem;
+    height: 44px;
+    border-radius: var(--radius-md);
+}
+
+.auth-input-group .form-control:focus {
+    border-color: var(--forest-500);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.auth-password-toggle {
+    position: absolute;
+    right: 0.75rem;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.2rem 0.45rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-password-toggle:hover {
+    color: var(--forest-800);
+    background: var(--forest-50);
+}
+
+.auth-options-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.75rem 0 1.15rem;
+    font-size: 0.82rem;
+}
+
+.auth-remember {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.auth-remember input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--forest-700);
+    cursor: pointer;
+}
+
+.auth-submit-btn {
+    height: 44px;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+}
+
+.auth-submit-btn i {
+    transition: transform 0.18s ease;
+}
+
+.auth-submit-btn:hover i {
+    transform: translateX(3px);
+}
+
+.auth-card-divider {
+    height: 1px;
+    background: var(--border-color);
+    margin: 1.25rem 0 0.9rem;
+}
+
+.auth-security-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--forest-600);
+    margin-bottom: 0.25rem;
+}
+
+.auth-help-text {
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: 0;
 }

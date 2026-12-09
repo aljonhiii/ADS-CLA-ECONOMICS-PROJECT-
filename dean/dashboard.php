@@ -151,6 +151,83 @@ $recent_classes = $stmt->fetchAll();
 </div>
 
 <div class="row g-4 mb-4">
+    <!-- Grade Outcome Distribution -->
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-bar-chart-fill me-2 text-success"></i>Grade Outcome Distribution</span>
+                <span class="badge bg-secondary"><?php echo number_format($total_finalized); ?> Total Records</span>
+            </div>
+            <div class="card-body d-flex flex-column justify-content-center">
+                <?php
+                    $pass_pct = $total_finalized > 0 ? round(($passed_count / $total_finalized) * 100, 1) : 0;
+                    $fail_pct = $total_finalized > 0 ? round(($failed_count / $total_finalized) * 100, 1) : 0;
+                    $pend_pct = $total_finalized > 0 ? round(($pending_count / $total_finalized) * 100, 1) : 0;
+                ?>
+                <div class="progress mb-3" style="height: 14px; border-radius: 9999px; background: var(--bg-subtle); overflow: hidden;">
+                    <?php if ($pass_pct > 0): ?>
+                        <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $pass_pct; ?>%" aria-valuenow="<?php echo $pass_pct; ?>" aria-valuemin="0" aria-valuemax="100" title="Passed: <?php echo $pass_pct; ?>%"></div>
+                    <?php endif; ?>
+                    <?php if ($fail_pct > 0): ?>
+                        <div class="progress-bar bg-danger" role="progressbar" style="width: <?php echo $fail_pct; ?>%" aria-valuenow="<?php echo $fail_pct; ?>" aria-valuemin="0" aria-valuemax="100" title="Failed: <?php echo $fail_pct; ?>%"></div>
+                    <?php endif; ?>
+                    <?php if ($pend_pct > 0): ?>
+                        <div class="progress-bar bg-warning" role="progressbar" style="width: <?php echo $pend_pct; ?>%" aria-valuenow="<?php echo $pend_pct; ?>" aria-valuemin="0" aria-valuemax="100" title="Pending: <?php echo $pend_pct; ?>%"></div>
+                    <?php endif; ?>
+                </div>
+                <div class="row g-3 text-center">
+                    <div class="col-4">
+                        <div class="p-2 rounded-3" style="background: var(--success-bg);">
+                            <div class="fw-bold fs-5" style="color: var(--success-text);"><?php echo number_format($passed_count); ?></div>
+                            <div class="small fw-semibold" style="color: var(--success-text);">Passed (<?php echo $pass_pct; ?>%)</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded-3" style="background: var(--danger-bg);">
+                            <div class="fw-bold fs-5" style="color: var(--danger-text);"><?php echo number_format($failed_count); ?></div>
+                            <div class="small fw-semibold" style="color: var(--danger-text);">Failed (<?php echo $fail_pct; ?>%)</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded-3" style="background: var(--warning-bg);">
+                            <div class="fw-bold fs-5" style="color: var(--warning-text);"><?php echo number_format($pending_count); ?></div>
+                            <div class="small fw-semibold" style="color: var(--warning-text);">Pending (<?php echo $pend_pct; ?>%)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Oversight Actions -->
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <span><i class="bi bi-lightning-charge-fill me-2 text-success"></i>Quick Oversight</span>
+            </div>
+            <div class="card-body d-grid gap-2">
+                <a href="classes.php" class="btn btn-subtle justify-content-between">
+                    <span><i class="bi bi-building me-2 text-success"></i>Manage Class Offerings</span>
+                    <i class="bi bi-chevron-right small text-muted"></i>
+                </a>
+                <a href="instructors.php" class="btn btn-subtle justify-content-between">
+                    <span><i class="bi bi-person-badge me-2 text-success"></i>Faculty &amp; Workload</span>
+                    <i class="bi bi-chevron-right small text-muted"></i>
+                </a>
+                <a href="attendance.php" class="btn btn-subtle justify-content-between">
+                    <span><i class="bi bi-calendar-check me-2 text-success"></i>Audit Attendance Logs</span>
+                    <i class="bi bi-chevron-right small text-muted"></i>
+                </a>
+                <a href="grades.php" class="btn btn-subtle justify-content-between">
+                    <span><i class="bi bi-award me-2 text-success"></i>Gradebook Audit</span>
+                    <i class="bi bi-chevron-right small text-muted"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
     <!-- Active Classes Summary Table (Clean Light Table) -->
     <div class="col-12">
         <div class="card">

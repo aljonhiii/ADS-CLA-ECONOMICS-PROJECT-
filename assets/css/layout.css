@@ -5,9 +5,12 @@
     position: fixed; top: 0; left: 0; right: 0;
     height: var(--navbar-height);
     display: flex; align-items: center; gap: .75rem;
-    padding: 0 1.25rem;
-    background: var(--bg-surface);
+    padding: 0 1.5rem;
+    background: var(--bg-glass, rgba(255, 255, 255, 0.92));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border-color);
+    box-shadow: var(--shadow-xs);
     z-index: 1040;
 }
 .topbar-brand {
