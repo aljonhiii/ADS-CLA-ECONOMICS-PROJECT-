@@ -22,7 +22,7 @@ function college_grade_from_percentage(?float $percentage, ?string $status): str
         return 'INC';
     }
 
-    if ($status === 'Fail' || $percentage < 75.0) {
+    if ($status === 'Fail') {
         return '5.00';
     }
 
@@ -33,4 +33,19 @@ function college_grade_from_percentage(?float $percentage, ?string $status): str
     }
 
     return '3.00';
+}
+
+/** Serialize score changes and finalization for the same class. */
+function lock_gradebook(PDO $pdo, int $class_id): bool {
+    $stmt = $pdo->prepare('SELECT class_id FROM classes WHERE class_id = ? FOR UPDATE');
+    $stmt->execute([$class_id]);
+    return $stmt->fetchColumn() !== false;
+}
+
+function gradebook_is_finalized(PDO $pdo, int $class_id): bool {
+    $stmt = $pdo->prepare('SELECT fg.final_grade_id FROM final_grades fg
+        JOIN student_classes sc ON sc.student_class_id = fg.student_class_id
+        WHERE sc.class_id = ? AND fg.finalized_at IS NOT NULL LIMIT 1 FOR UPDATE');
+    $stmt->execute([$class_id]);
+    return $stmt->fetchColumn() !== false;
 }
