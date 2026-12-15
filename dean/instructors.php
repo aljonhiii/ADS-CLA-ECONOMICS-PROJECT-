@@ -30,6 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $password_value = $_POST['password'] ?? '';
         $password = is_scalar($password_value) ? (string)$password_value : '';
+        $password_confirm_value = $_POST['password_confirm'] ?? '';
+        $password_confirm = is_scalar($password_confirm_value) ? (string)$password_confirm_value : '';
 
         $errors = [];
         if ($form_data['first_name'] === '' || strlen($form_data['first_name']) > 50) {
@@ -50,11 +52,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($form_data['email']) > 100 || ($form_data['email'] !== '' && !filter_var($form_data['email'], FILTER_VALIDATE_EMAIL))) {
             $errors[] = 'Enter a valid email address with at most 100 characters.';
         }
-        if (($action === 'create' || $password !== '') && strlen($password) < 8) {
+        if (($action === 'create' || $password !== '' || $password_confirm !== '') && strlen($password) < 8) {
             $errors[] = 'Password must be at least 8 characters.';
+        }
+        if (($action === 'create' || $password !== '' || $password_confirm !== '') && $password !== $password_confirm) {
+            $errors[] = 'Passwords do not match.';
         }
         if ($action === 'update' && $edit_id <= 0) {
             $errors[] = 'Select a valid instructor account to update.';
+        }
+
+        if (!$errors && $form_data['email'] !== '') {
+            if ($action === 'create') {
+                $email_check = $pdo->prepare('SELECT user_id FROM users WHERE email IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1');
+                $email_check->execute([$form_data['email']]);
+            } else {
+                $email_check = $pdo->prepare(
+                    'SELECT u.user_id FROM users u
+                     JOIN instructors i ON i.user_id = u.user_id
+                     WHERE u.email IS NOT NULL AND LOWER(u.email) = LOWER(?) AND i.instructor_id != ?
+                     LIMIT 1'
+                );
+                $email_check->execute([$form_data['email'], $edit_id]);
+            }
+            if ($email_check->fetchColumn()) {
+                $errors[] = 'That email address is already in use.';
+            }
         }
 
         if ($errors) {
@@ -296,22 +319,37 @@ require_once __DIR__ . '/../includes/header.php';
                         <label class="form-label" for="profLastName">Last name</label>
                         <input class="form-control" id="profLastName" name="last_name" maxlength="50" autocomplete="family-name" value="<?php echo e($form_values['last_name'] ?? ''); ?>" required>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label" for="profDepartment">Department</label>
                         <input class="form-control" id="profDepartment" name="department" maxlength="100" value="<?php echo e($form_values['department'] ?? ''); ?>" required>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label" for="profEmail">Email</label>
                         <input class="form-control" id="profEmail" name="email" type="email" maxlength="100" autocomplete="email" value="<?php echo e($form_values['email'] ?? ''); ?>">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label" for="profUsername">Username</label>
                         <input class="form-control" id="profUsername" name="username" maxlength="50" autocomplete="username" value="<?php echo e($form_values['username'] ?? ''); ?>" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="profPassword"><?php echo $form_mode === 'edit' ? 'Reset password (optional)' : 'Initial password'; ?></label>
-                        <input class="form-control" id="profPassword" name="password" type="password" minlength="8" autocomplete="new-password" <?php echo $form_mode === 'add' || $form_mode === '' ? 'required' : ''; ?>>
+                        <div class="input-group">
+                            <input class="form-control" id="profPassword" name="password" type="password" minlength="8" autocomplete="new-password" <?php echo $form_mode === 'add' || $form_mode === '' ? 'required' : ''; ?>>
+                            <button type="button" class="btn btn-subtle" data-password-toggle="profPassword" aria-label="Show password" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i> Show
+                            </button>
+                        </div>
                         <div class="form-text"><?php echo $form_mode === 'edit' ? 'Leave blank to keep the current password.' : 'Use at least 8 characters.'; ?></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="profPasswordConfirm"><?php echo $form_mode === 'edit' ? 'Confirm new password' : 'Confirm password'; ?></label>
+                        <div class="input-group">
+                            <input class="form-control" id="profPasswordConfirm" name="password_confirm" type="password" minlength="8" autocomplete="new-password" <?php echo $form_mode === 'add' || $form_mode === '' ? 'required' : ''; ?>>
+                            <button type="button" class="btn btn-subtle" data-password-toggle="profPasswordConfirm" aria-label="Show confirm password" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i> Show
+                            </button>
+                        </div>
+                        <div class="form-text" id="profPasswordMatchFeedback">Re-enter the password to confirm.</div>
                     </div>
                 </div>
             </div>
@@ -448,5 +486,88 @@ require_once __DIR__ . '/../includes/header.php';
         </table>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-password-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const target = document.getElementById(btn.getAttribute('data-password-toggle'));
+            if (!target) return;
+            const show = target.type === 'password';
+            target.type = show ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+            btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            btn.innerHTML = show
+                ? '<i class="bi bi-eye-slash" aria-hidden="true"></i> Hide'
+                : '<i class="bi bi-eye" aria-hidden="true"></i> Show';
+        });
+    });
+
+    const passwordInput = document.getElementById('profPassword');
+    const confirmInput = document.getElementById('profPasswordConfirm');
+    const matchFeedback = document.getElementById('profPasswordMatchFeedback');
+    const accountForm = document.querySelector('#instructorAccountModal form.account-form');
+    const isEditMode = <?php echo $form_mode === 'edit' ? 'true' : 'false'; ?>;
+
+    function syncPasswordValidation() {
+        if (!passwordInput || !confirmInput) return true;
+        const pass = passwordInput.value;
+        const confirm = confirmInput.value;
+        const hasInput = pass !== '' || confirm !== '';
+
+        if (isEditMode) {
+            passwordInput.required = hasInput;
+            confirmInput.required = hasInput;
+        }
+
+        if (!hasInput) {
+            confirmInput.setCustomValidity('');
+            if (matchFeedback) {
+                matchFeedback.textContent = 'Re-enter the password to confirm.';
+                matchFeedback.className = 'form-text';
+            }
+            return true;
+        }
+
+        if (confirm === '') {
+            confirmInput.setCustomValidity('Please confirm the password.');
+            if (matchFeedback) {
+                matchFeedback.textContent = 'Re-enter the password to confirm.';
+                matchFeedback.className = 'form-text';
+            }
+            return false;
+        }
+
+        if (pass !== confirm) {
+            confirmInput.setCustomValidity('Passwords do not match.');
+            if (matchFeedback) {
+                matchFeedback.textContent = 'Passwords do not match.';
+                matchFeedback.className = 'form-text text-danger';
+            }
+            return false;
+        }
+
+        confirmInput.setCustomValidity('');
+        if (matchFeedback) {
+            matchFeedback.textContent = 'Passwords match.';
+            matchFeedback.className = 'form-text text-success';
+        }
+        return true;
+    }
+
+    if (passwordInput && confirmInput) {
+        passwordInput.addEventListener('input', syncPasswordValidation);
+        confirmInput.addEventListener('input', syncPasswordValidation);
+        if (accountForm) {
+            accountForm.addEventListener('submit', function (e) {
+                if (!syncPasswordValidation()) {
+                    e.preventDefault();
+                    confirmInput.reportValidity();
+                }
+            });
+        }
+    }
+});
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

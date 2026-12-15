@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if (empty($username) || empty($password)) {
-        $error = 'Please enter both username and password.';
+        $error = 'Please enter your username or email and password.';
     } else {
         $result = login($username, $password);
         if ($result['success']) {
@@ -73,12 +73,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- Login Form -->
                 <form method="POST" action="" autocomplete="on">
                     <div class="mb-3">
-                        <label for="username" class="form-label">Username</label>
+                        <label for="username" class="form-label">Username or Email</label>
                         <div class="auth-input-group">
                             <i class="bi bi-person auth-input-icon" aria-hidden="true"></i>
                             <input type="text" class="form-control" id="username" name="username"
                                    value="<?php echo htmlspecialchars($_POST['username'] ?? ''); ?>"
-                                   placeholder="Enter your username" required autofocus>
+                                   placeholder="Enter your username or email" autocomplete="username" required autofocus>
                         </div>
                     </div>
 

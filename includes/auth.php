@@ -65,27 +65,50 @@ function current_user(): ?array {
 }
 
 /**
- * Attempt to log in with the given credentials.
+ * Attempt to log in with the given credentials (username or email).
  *
- * @param string $username The username.
+ * @param string $username The username or email address.
  * @param string $password The plaintext password.
  * @return array ['success' => bool, 'message' => string, 'role' => string|null]
  */
 function login(string $username, string $password): array {
     $pdo = db_connect();
+    $identifier = trim($username);
 
-    // Fetch user by username
+    if ($identifier === '') {
+        return ['success' => false, 'message' => 'Invalid username/email or password.', 'role' => null];
+    }
+
+    // Fetch active user by username first (unique), then fall back to email
     $stmt = $pdo->prepare('SELECT * FROM users WHERE username = ? AND account_status = ?');
-    $stmt->execute([$username, 'active']);
+    $stmt->execute([$identifier, 'active']);
     $user = $stmt->fetch();
 
     if (!$user) {
-        return ['success' => false, 'message' => 'Invalid username or password.', 'role' => null];
+        $email_stmt = $pdo->prepare(
+            'SELECT * FROM users WHERE email IS NOT NULL AND email != "" AND LOWER(email) = LOWER(?) AND account_status = ?'
+        );
+        $email_stmt->execute([$identifier, 'active']);
+        $matches = $email_stmt->fetchAll();
+
+        if (count($matches) === 1) {
+            $user = $matches[0];
+        } elseif (count($matches) > 1) {
+            return [
+                'success' => false,
+                'message' => 'Multiple active accounts use this email. Please sign in with your username.',
+                'role'    => null,
+            ];
+        }
+    }
+
+    if (!$user) {
+        return ['success' => false, 'message' => 'Invalid username/email or password.', 'role' => null];
     }
 
     // Verify password
     if (!password_verify($password, $user['password_hash'])) {
-        return ['success' => false, 'message' => 'Invalid username or password.', 'role' => null];
+        return ['success' => false, 'message' => 'Invalid username/email or password.', 'role' => null];
     }
 
     // Block student logins — only Faculty and Admin may access the system
