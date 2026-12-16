@@ -1,5 +1,7 @@
 # ADS SQL and API validation
 
+See the [current Main validation and defense evidence](integration-results.md#main-validation-and-defense-evidence) for the 138-request run. The results below are historical.
+
 This document records the original feature evidence. For the current collection and isolated run see [integration verification](integration-results.md).
 
 The delivery covers IS-0001 and all nine IS-0002 categories. Verification used MariaDB 10.4.32, PHP 8.2, a separate local FastAPI process, and Newman 6.2.3. The working branch is `rhaiza/api-sql-validation`. See the [endpoint results](api-validation.md) and [SQL inventory](sql-inventory.md) for request- and query-level references.

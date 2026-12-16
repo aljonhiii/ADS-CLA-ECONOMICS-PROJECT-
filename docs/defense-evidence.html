@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Official defense validation report | ADS</title>
+<style>body{max-width:1050px;margin:auto;padding:4%;font:16px/1.55 system-ui;color:#19334a}h1,h2,a{color:#075d55}header{letter-spacing:.08em;font-size:14px;font-weight:700}strong{color:#075d55}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid #d2dedc;overflow-wrap:anywhere}th{background:#e8f4f1}tr:target{background:#fff1ba}tr,li{break-inside:avoid}li{margin:.45em 0}code{overflow-wrap:anywhere}h2{break-after:avoid}a:focus{outline:3px solid orange}</style>
+<header>ADS &middot; MAIN 36eaaaa &middot; 17 DECEMBER 2026</header><h1>Official defense validation report</h1><p><strong>138 HTTP requests &middot; 270/270 assertions passed &middot; 0 failed &middot; 19.142 seconds</strong><br>36/36 SQL and migration checks passed. All 34 database and audit checks passed. All nine RBAC permissions covered.</p><h2>Previous and official runs</h2><table><tr><th>Measure</th><th>Previous</th><th>Official</th><th>Change</th></tr><tr><td>Requests</td><td>122</td><td>138</td><td>+16</td></tr><tr><td>Assertions passed</td><td>227</td><td>270</td><td>+43</td></tr><tr><td>Failed assertions</td><td>0</td><td>0</td><td>0</td></tr><tr><td>SQL and migration checks passed</td><td>35</td><td>36</td><td>+1</td></tr><tr><td>Database and audit checks passed</td><td>27</td><td>34</td><td>+7</td></tr><tr><td>Newman seconds</td><td>14.931</td><td>19.142</td><td>+4.211</td></tr></table><p>The expanded run added profile updates, permission replacement and delegated administrator tests. The earlier 122 requests retained their statuses and assertion counts.</p><h2>Scope and limitations</h2><p>One sequential Newman run exercised PHP forms, pages, JSON endpoints and CSV exports on 127.0.0.1:8091 with synthetic MariaDB data. Duration covers Newman only. The SQL and database checks are separate. No operational data was tested.</p><ul><li>Main has no administrator deletion handler. The delegated manager submitted an unsupported delete action and received HTTP 200. The account survived. This does not validate a dedicated deletion safeguard.</li><li>Concurrent administrator modifications remain untested.</li></ul><h2>Newman request ledger</h2><p>Expected denials and validation errors count as passes when their assertions succeed. Redirects are shown before following them.</p><table><thead><tr><th>#</th><th>Request</th><th>Method</th><th>HTTP</th><th>Passed</th></tr></thead><tbody><tr id="r1"><td>1</td><td>Root redirects guest</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r2"><td>2</td><td>Index redirects guest</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r3"><td>3</td><td>Login form</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r4"><td>4</td><td>Anonymous export redirects</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r5"><td>5</td><td>Anonymous write denied</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r6"><td>6</td><td>Login requires CSRF</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r7"><td>7</td><td>Invalid login</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r8"><td>8</td><td>Login form</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r9"><td>9</td><td>Dean login</td><td>POST</td><td>302</td><td>3</td></tr>
+<tr id="r10"><td>10</td><td>Dean dashboard with no finalized grades</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r11"><td>11</td><td>Dean instructors</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r12"><td>12</td><td>Dean subjects</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r13"><td>13</td><td>Dean classes</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r14"><td>14</td><td>Dean students</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r15"><td>15</td><td>Dean attendance</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r16"><td>16</td><td>Dean grades</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r17"><td>17</td><td>Dean CSV template</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r18"><td>18</td><td>Dean roster CSV</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r19"><td>19</td><td>Dean grade CSV</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r20"><td>20</td><td>Dean attendance CSV</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r21"><td>21</td><td>Attendance CSV without records</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r22"><td>22</td><td>Invalid export identifier</td><td>GET</td><td>400</td><td>1</td></tr>
+<tr id="r23"><td>23</td><td>Unknown class export</td><td>GET</td><td>404</td><td>1</td></tr>
+<tr id="r24"><td>24</td><td>Dean cannot open Instructor grade entry</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r25"><td>25</td><td>Full administrator permissions</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r26"><td>26</td><td>Admin rejects invalid CSRF</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r27"><td>27</td><td>Prevent self deactivation</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r28"><td>28</td><td>Self protection warning</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r29"><td>29</td><td>Create scoped administrator</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r30"><td>30</td><td>Creation confirmed</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r31"><td>31</td><td>Update scoped profile and replace permissions</td><td>POST</td><td>302</td><td>2</td></tr>
+<tr id="r32"><td>32</td><td>Updated profile listed</td><td>GET</td><td>200</td><td>6</td></tr>
+<tr id="r33"><td>33</td><td>Create delegated manager</td><td>POST</td><td>302</td><td>2</td></tr>
+<tr id="r34"><td>34</td><td>Manager created</td><td>GET</td><td>200</td><td>5</td></tr>
+<tr id="r35"><td>35</td><td>Deactivate scoped admin</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r36"><td>36</td><td>Reactivate scoped admin</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r37"><td>37</td><td>Logout</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r38"><td>38</td><td>Logout cleared access</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r39"><td>39</td><td>Login form</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r40"><td>40</td><td>Scoped admin login</td><td>POST</td><td>302</td><td>3</td></tr>
+<tr id="r41"><td>41</td><td>Scoped dashboard</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r42"><td>42</td><td>Dean instructors</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r43"><td>43</td><td>Faculty management denied</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r44"><td>44</td><td>Scoped denial Dean subjects</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r45"><td>45</td><td>Scoped denial Dean classes</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r46"><td>46</td><td>Scoped denial Dean students</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r47"><td>47</td><td>Scoped denial Dean attendance</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r48"><td>48</td><td>Scoped denial Dean grades</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r49"><td>49</td><td>Scoped denial Dean roster CSV</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r50"><td>50</td><td>Scoped denial Dean grade CSV</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r51"><td>51</td><td>Scoped denial Dean attendance CSV</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r52"><td>52</td><td>Admin management denied</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r53"><td>53</td><td>Scoped downgrade forbidden</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r54"><td>54</td><td>Scoped deactivation forbidden</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r55"><td>55</td><td>Scoped delete submission forbidden</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r56"><td>56</td><td>Logout</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r57"><td>57</td><td>Login form</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r58"><td>58</td><td>Delegated manager login</td><td>POST</td><td>302</td><td>3</td></tr>
+<tr id="r59"><td>59</td><td>Delegated manager can open administrators</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r60"><td>60</td><td>Last full administrator cannot be downgraded</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r61"><td>61</td><td>Last full administrator deactivation attempt</td><td>POST</td><td>302</td><td>2</td></tr>
+<tr id="r62"><td>62</td><td>Deactivation blocked</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r63"><td>63</td><td>Unsupported delete action leaves administrator listed</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r64"><td>64</td><td>Last administrator still listed</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r65"><td>65</td><td>Logout</td><td>GET</td><td>302</td><td>2</td></tr>
+<tr id="r66"><td>66</td><td>Login form</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r67"><td>67</td><td>Instructor login</td><td>POST</td><td>302</td><td>3</td></tr>
+<tr id="r68"><td>68</td><td>Instructor dashboard and CSRF</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r69"><td>69</td><td>Instructor classes</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r70"><td>70</td><td>Instructor sessions</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r71"><td>71</td><td>Instructor grading-components</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r72"><td>72</td><td>Instructor students</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r73"><td>73</td><td>Instructor attendance</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r74"><td>74</td><td>Instructor grades</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r75"><td>75</td><td>Instructor finalize-grades</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r76"><td>76</td><td>Instructor denied Dean dashboard</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r77"><td>77</td><td>Instructor denied foreign CSV</td><td>GET</td><td>403</td><td>1</td></tr>
+<tr id="r78"><td>78</td><td>Instructor can export own roster</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r79"><td>79</td><td>Write route rejects GET</td><td>GET</td><td>405</td><td>1</td></tr>
+<tr id="r80"><td>80</td><td>Missing CSRF denied</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r81"><td>81</td><td>Save grade</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r82"><td>82</td><td>Omitted score cannot clear</td><td>POST</td><td>400</td><td>2</td></tr>
+<tr id="r83"><td>83</td><td>Nonnumeric grade rejected</td><td>POST</td><td>422</td><td>2</td></tr>
+<tr id="r84"><td>84</td><td>Out of range grade rejected</td><td>POST</td><td>422</td><td>2</td></tr>
+<tr id="r85"><td>85</td><td>Wrong grade component class denied</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r86"><td>86</td><td>Grade persists in CSV</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r87"><td>87</td><td>Explicit clear grade</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r88"><td>88</td><td>Grade matrix save</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r89"><td>89</td><td>Grade matrix failed batch</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r90"><td>90</td><td>Grade rollback preserved original score</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r91"><td>91</td><td>Finalize gradebook</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r92"><td>92</td><td>Finalized grade rejects AJAX edits</td><td>POST</td><td>409</td><td>1</td></tr>
+<tr id="r93"><td>93</td><td>Unlock finalized grades</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r94"><td>94</td><td>Unlock restores editable gradebook</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r95"><td>95</td><td>Finalize again after unlocking</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r96"><td>96</td><td>Finalization rolls back on audit failure</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r97"><td>97</td><td>Unlock finalized grades</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r98"><td>98</td><td>Reject zero maximum score</td><td>POST</td><td>422</td><td>2</td></tr>
+<tr id="r99"><td>99</td><td>Reject component above 100 percent</td><td>POST</td><td>422</td><td>2</td></tr>
+<tr id="r100"><td>100</td><td>Set quiz weight to 19</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r101"><td>101</td><td>Add grading component</td><td>POST</td><td>200</td><td>3</td></tr>
+<tr id="r102"><td>102</td><td>Update component weight</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r103"><td>103</td><td>Weight batch rejects foreign component</td><td>POST</td><td>422</td><td>2</td></tr>
+<tr id="r104"><td>104</td><td>Update component via form</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r105"><td>105</td><td>Cannot delete component with scores</td><td>POST</td><td>409</td><td>2</td></tr>
+<tr id="r106"><td>106</td><td>Delete disposable component</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r107"><td>107</td><td>Set quiz weight to 20</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r108"><td>108</td><td>Add component via form</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r109"><td>109</td><td>Finalize with actual grade override</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r110"><td>110</td><td>Finalized grade rejects AJAX edits</td><td>POST</td><td>409</td><td>1</td></tr>
+<tr id="r111"><td>111</td><td>Finalized grades block component changes</td><td>POST</td><td>409</td><td>2</td></tr>
+<tr id="r112"><td>112</td><td>Attendance rolls back on second write failure</td><td>POST</td><td>500</td><td>2</td></tr>
+<tr id="r113"><td>113</td><td>Attendance single save</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r114"><td>114</td><td>Recorded attendance remains locked</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r115"><td>115</td><td>Unlock attendance</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r116"><td>116</td><td>Edit and save attendance</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r117"><td>117</td><td>Recorded attendance remains locked</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r118"><td>118</td><td>Attendance bulk save</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r119"><td>119</td><td>Attendance rejects invalid status</td><td>POST</td><td>400</td><td>2</td></tr>
+<tr id="r120"><td>120</td><td>Attendance denies enrollment outside session class</td><td>POST</td><td>403</td><td>2</td></tr>
+<tr id="r121"><td>121</td><td>Attendance form rejects mismatched session</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r122"><td>122</td><td>Attendance form rejects mismatched enrollment</td><td>POST</td><td>403</td><td>1</td></tr>
+<tr id="r123"><td>123</td><td>Remove unused seeded enrollment</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r124"><td>124</td><td>Attendance form saves own enrollment</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r125"><td>125</td><td>Reject reversed session times</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r126"><td>126</td><td>Instructor sessions</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r127"><td>127</td><td>Add session via form</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r128"><td>128</td><td>Delete unrecorded fixture session</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r129"><td>129</td><td>Attempt to delete recorded session</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r130"><td>130</td><td>Enroll synthetic student</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r131"><td>131</td><td>Enrollment persisted</td><td>GET</td><td>200</td><td>3</td></tr>
+<tr id="r132"><td>132</td><td>Enrollment rolls back on audit failure</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r133"><td>133</td><td>Enrollment rollback feedback</td><td>GET</td><td>200</td><td>2</td></tr>
+<tr id="r134"><td>134</td><td>Confirm synthetic Enrollment</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r135"><td>135</td><td>Retry Enrollment without duplicate</td><td>POST</td><td>302</td><td>1</td></tr>
+<tr id="r136"><td>136</td><td>Bulk enrolled student appears once</td><td>GET</td><td>200</td><td>4</td></tr>
+<tr id="r137"><td>137</td><td>Mark instructor notifications read</td><td>POST</td><td>200</td><td>2</td></tr>
+<tr id="r138"><td>138</td><td>Logout</td><td>GET</td><td>302</td><td>2</td></tr></tbody></table><h2 id="checks0">SQL and migrations &middot; 36 passed</h2><ol><li>PASS isolated database selected</li>
+<li>PASS college scale respects the stored class-threshold pass</li>
+<li>PASS college scale respects the stored class-threshold fail</li>
+<li>PASS pending grade displays N/A</li>
+<li>PASS six INVOKER views</li>
+<li>PASS 13 InnoDB tables</li>
+<li>PASS roster membership</li>
+<li>PASS independent class enrollment and session counts</li>
+<li>PASS distinct faculty workload</li>
+<li>PASS attendance status totals</li>
+<li>PASS unrecorded attendance remains zero</li>
+<li>PASS pending and missing grades are separate</li>
+<li>PASS class performance counts without finalized grades</li>
+<li>PASS attendance view excludes a mismatched legacy record</li>
+<li>PASS finalized outcomes and grade distribution</li>
+<li>PASS RIGHT JOIN keeps the unassigned subject</li>
+<li>PASS UNION combines and deduplicates actors</li>
+<li>PASS UNION distinct row count</li>
+<li>PASS UNION ALL keeps three source records</li>
+<li>PASS IN, NOT IN, EXISTS, NOT EXISTS and HAVING results</li>
+<li>PASS AVG, MIN and MAX</li>
+<li>PASS institution rate weights counts across unequal classes</li>
+<li>PASS DDL, view lifecycle, commit, rollback and savepoint</li>
+<li>PASS demo objects removed</li>
+<li>PASS nine admin permissions</li>
+<li>PASS single active full administrator before API tests</li>
+<li>PASS reporter can query class aggregates</li>
+<li>PASS reporter denied base table</li>
+<li>PASS reporter denied student view</li>
+<li>PASS reporter denied aggregate base table classes</li>
+<li>PASS reporter denied aggregate base table student_classes</li>
+<li>PASS reporter denied aggregate base table final_grades</li>
+<li>PASS reporter denied individual grade view</li>
+<li>PASS REVOKE removes report access</li>
+<li>PASS least-privilege app view read</li>
+<li>PASS least-privilege app denied DDL</li></ol><h2 id="checks1">Database integrity and audits &middot; 34 passed</h2><ol><li>PASS updated profile (expected 1, actual 1)</li>
+<li>PASS replaced grants (expected 1, actual 1)</li>
+<li>PASS delegated manager remains scoped (expected 1, actual 1)</li>
+<li>PASS sole active full admin (expected 1, actual 1)</li>
+<li>PASS original dean unchanged (expected 1, actual 1)</li>
+<li>PASS profile update audit and actor (expected 1, actual 1)</li>
+<li>PASS no extra successful admin mutations (expected 5, actual 5)</li>
+<li>PASS class weight total (expected 1, actual 1)</li>
+<li>PASS form component persisted (expected 1, actual 1)</li>
+<li>PASS status audit (expected 2, actual 2)</li>
+<li>PASS attendance audit (expected 2, actual 2)</li>
+<li>PASS override audit (expected 1, actual 1)</li>
+<li>PASS admin created audit (expected 1, actual 1)</li>
+<li>PASS self protected (expected 1, actual 1)</li>
+<li>PASS attendance edited (expected 1, actual 1)</li>
+<li>PASS override locked (expected 1, actual 1)</li>
+<li>PASS grade matrix rollback (expected 90, actual 90)</li>
+<li>PASS finalization saved completed grade (expected 1, actual 1)</li>
+<li>PASS finalization rollback after audit failure (expected 0, actual 0)</li>
+<li>PASS bulk attendance rollback after second insert (expected 0, actual 0)</li>
+<li>PASS no cross-class attendance record (expected 0, actual 0)</li>
+<li>PASS notification for recorded absence (expected 1, actual 1)</li>
+<li>PASS unenrollment persisted (expected 0, actual 0)</li>
+<li>PASS manual enrollment persisted (expected 1, actual 1)</li>
+<li>PASS bulk enrollment persisted once (expected 1, actual 1)</li>
+<li>PASS second bulk row persisted (expected 1, actual 1)</li>
+<li>PASS class 2 attendance form persisted (expected 1, actual 1)</li>
+<li>PASS instructor notifications marked read (expected 0, actual 0)</li>
+<li>PASS dean notifications remain unread (expected 1, actual 1)</li>
+<li>PASS grade notifications sent (expected 1, actual 1)</li>
+<li>PASS enrollment rollback removed new student profile (expected 0, actual 0)</li>
+<li>PASS enrollment rollback removed new account (expected 0, actual 0)</li>
+<li>PASS foreign component unchanged (expected 30, actual 30)</li>
+<li>PASS recorded session protected (expected 1, actual 1)</li></ol></html>

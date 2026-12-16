@@ -1,5 +1,7 @@
 # Endpoint inventory and verification results
 
+See the [current Main validation and defense evidence](integration-results.md#main-validation-and-defense-evidence) for the 138-request run. The results below are historical.
+
 The recorded results and request tables are historical evidence for commit cc9d78e7bdd2cff65418faf72b1bd14a63d95cb2. The current collection tests manual single and bulk roster enrollment. The integrated application has no document upload or FastAPI OCR routes. See [integration verification](integration-results.md) for the new run.
 
 The recorded Newman **6.2.3** run used the importable collection with isolated loopback instances of PHP and FastAPI and a synthetic MariaDB database. It covered **96 requests and 185 passing assertions**, with zero request or assertion failures. The PHP fixture server connected using the restricted application account. PHP syntax and JavaScript parse checks ran separately.

@@ -83,7 +83,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));"
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));",
+                  "const field=pm.response.text().match(/name=\"csrf_token\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"Login CSRF field\",()=>pm.expect(field).to.not.be.null);",
+                  "if(field) pm.collectionVariables.set(\"csrf_token\",field[1]);"
                 ]
               }
             }
@@ -158,7 +161,7 @@
           ]
         },
         {
-          "name": "Invalid login",
+          "name": "Login requires CSRF",
           "protocolProfileBehavior": {
             "followRedirects": false
           },
@@ -188,8 +191,77 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"CSRF token validation failed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "no-such-fixture-user",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "invalid",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/login.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));",
+                  "const field=pm.response.text().match(/name=\"csrf_token\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"Login CSRF field\",()=>pm.expect(field).to.not.be.null);",
+                  "if(field) pm.collectionVariables.set(\"csrf_token\",field[1]);"
                 ]
               }
             }
@@ -215,6 +287,11 @@
                 {
                   "key": "password",
                   "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
                   "type": "text"
                 }
               ]
@@ -598,6 +675,515 @@
           ]
         },
         {
+          "name": "Full administrator permissions",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin rejects invalid CSRF",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "invalid",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"CSRF token validation failed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prevent self deactivation",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Self protection warning",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"cannot deactivate your own\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create scoped administrator",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "create",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{scoped_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "full_name",
+                  "value": "QA Scoped",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password_confirm",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_dashboard",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_students",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creation confirmed",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"created successfully\"));",
+                  "const row=pm.response.text().match(/data-target-user-id=\"([0-9]+)\"\\s+data-target-name=\"QA Scoped /);",
+                  "pm.test(\"Scoped account listed\",()=>pm.expect(row).to.not.be.null);",
+                  "if(row) pm.collectionVariables.set(\"admin_id\",row[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update scoped profile and replace permissions",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "update",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "{{admin_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{scoped_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "full_name",
+                  "value": "QA Records Officer",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Records Lead",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "records@example.invalid",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_dashboard",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_instructors",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));",
+                  "pm.test(\"Return to administrators\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(\"administrators.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Updated profile listed",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);",
+                  "pm.test(\"Page contains RBAC permissions updated\",()=>pm.expect(pm.response.text()).to.include(\"RBAC permissions updated\"));",
+                  "pm.test(\"Page contains QA Records Officer\",()=>pm.expect(pm.response.text()).to.include(\"QA Records Officer\"));",
+                  "pm.test(\"Page contains Records Lead\",()=>pm.expect(pm.response.text()).to.include(\"Records Lead\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create delegated manager",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "create",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{manager_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "full_name",
+                  "value": "QA Manager",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password_confirm",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_dashboard",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "manage_admins",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));",
+                  "pm.test(\"Return to administrators\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(\"administrators.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager created",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);",
+                  "pm.test(\"Page contains created successfully\",()=>pm.expect(pm.response.text()).to.include(\"created successfully\"));",
+                  "pm.test(\"Page contains QA Manager\",()=>pm.expect(pm.response.text()).to.include(\"QA Manager\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate scoped admin",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "{{admin_id}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivate scoped admin",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "{{admin_id}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Logout",
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -642,12 +1228,882 @@
               }
             }
           ]
+        },
+        {
+          "name": "Login form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/login.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));",
+                  "const field=pm.response.text().match(/name=\"csrf_token\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"Login CSRF field\",()=>pm.expect(field).to.not.be.null);",
+                  "if(field) pm.collectionVariables.set(\"csrf_token\",field[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped admin login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{scoped_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/dean/dashboard.php\"));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"PHPSESSID=\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped dashboard",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/dashboard.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean instructors",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/instructors.php?department=Computer%20Science",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Smith\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Faculty management denied",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/instructors.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "create",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean subjects",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/subjects.php?search=CS101",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean classes",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/classes.php?school_year=2025-2026&school_semester=1st",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean students",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/students.php?section=3-A",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean attendance",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/attendance.php?class_id=1&status=Late&date=2025-09-03",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/grades.php?class_id=1&status=Pending&search=Alice",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean roster CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean grade CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped denial Dean attendance CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_attendance.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin management denied",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped downgrade forbidden",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "update",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{dean_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "full_name",
+                  "value": "QA Downgrade",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_dashboard",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "manage_admins",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped deactivation forbidden",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scoped delete submission forbidden",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "delete",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/logout.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/login.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));",
+                  "const field=pm.response.text().match(/name=\"csrf_token\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"Login CSRF field\",()=>pm.expect(field).to.not.be.null);",
+                  "if(field) pm.collectionVariables.set(\"csrf_token\",field[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delegated manager login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{manager_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/dean/dashboard.php\"));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"PHPSESSID=\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delegated manager can open administrators",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Last full administrator cannot be downgraded",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "update",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{dean_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "full_name",
+                  "value": "QA Downgrade",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "view_dashboard",
+                  "type": "text"
+                },
+                {
+                  "key": "permissions[]",
+                  "value": "manage_admins",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Protection feedback\",()=>pm.expect(pm.response.text()).to.include(\"At least one active Full Access administrator must remain in the system.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Last full administrator deactivation attempt",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "toggle_status",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));",
+                  "pm.test(\"Return to administrators\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.include(\"administrators.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivation blocked",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);",
+                  "pm.test(\"Page contains Cannot deactivate the only active Full Access administrator.\",()=>pm.expect(pm.response.text()).to.include(\"Cannot deactivate the only active Full Access administrator.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported delete action leaves administrator listed",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "target_user_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "delete",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Protection feedback\",()=>pm.expect(pm.response.text()).to.include(\"College Dean\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Last administrator still listed",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/administrators.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"Full Access (All 9 Permissions)\"));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if(match) pm.collectionVariables.set(\"csrf_token\", match[1]);",
+                  "pm.test(\"Page contains College Dean\",()=>pm.expect(pm.response.text()).to.include(\"College Dean\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/logout.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
       "name": "Instructor pages and authorization",
       "item": [
+        {
+          "name": "Login form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/login.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));",
+                  "const field=pm.response.text().match(/name=\"csrf_token\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"Login CSRF field\",()=>pm.expect(field).to.not.be.null);",
+                  "if(field) pm.collectionVariables.set(\"csrf_token\",field[1]);"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Instructor login",
           "protocolProfileBehavior": {
@@ -668,6 +2124,11 @@
                 {
                   "key": "password",
                   "value": "{{fixture_password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
                   "type": "text"
                 }
               ]
@@ -1646,6 +3107,711 @@
           ]
         },
         {
+          "name": "Unlock finalized grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/finalize-grades.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "unlock",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject zero maximum score",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 0}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\",()=>pm.response.to.have.status(422));",
+                  "pm.test(\"Expected feedback\",()=>pm.expect(pm.response.text()).to.include(\"positive numbers\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject component above 100 percent",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\",()=>pm.response.to.have.status(422));",
+                  "pm.test(\"Weight limit\",()=>pm.expect(pm.response.json().message).to.include(\"cannot exceed 100%\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set quiz weight to 19",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"1\":19}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 94).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add grading component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(true).to.eql(true);",
+                  "});",
+                  "const component = pm.response.json().components.find(item => item.component_name === \"Fixture Component\");",
+                  "pm.test(\"New component returned\", () => pm.expect(component).to.exist);",
+                  "if (component) pm.collectionVariables.set(\"component_id\", component.component_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update component weight",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":6}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 100).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weight batch rejects foreign component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":9,\"5\":1}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update component via form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "update",
+                  "type": "text"
+                },
+                {
+                  "key": "component_id",
+                  "value": "{{component_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "component_name",
+                  "value": "Fixture Renamed",
+                  "type": "text"
+                },
+                {
+                  "key": "weight_percentage",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "maximum_score",
+                  "value": "50",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot delete component with scores",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"delete\", \"component_id\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete disposable component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"delete\",\"component_id\":{{component_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 94).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set quiz weight to 20",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"1\":20}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 95).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add component via form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "add",
+                  "type": "text"
+                },
+                {
+                  "key": "component_name",
+                  "value": "Form Component",
+                  "type": "text"
+                },
+                {
+                  "key": "weight_percentage",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "maximum_score",
+                  "value": "40",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finalize with actual grade override",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grades.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "finalize_grades",
+                  "type": "text"
+                },
+                {
+                  "key": "actual_grades[1]",
+                  "value": "94",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finalized grade rejects AJAX edits",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": 90}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finalized grades block component changes",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\",()=>pm.response.to.have.status(409));",
+                  "pm.test(\"Component lock\",()=>pm.expect(pm.response.json().message).to.include(\"finalized and locked\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Attendance rolls back on second write failure",
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -1734,6 +3900,140 @@
                   " pm.expect(result.success).to.eql(true);",
                   " pm.expect(true).to.eql(true);",
                   "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recorded attendance remains locked",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 3, \"student_class_id\": 1, \"status\": \"Absent\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Recorded session protected\", () => pm.expect(pm.response.json().message).to.include(\"locked\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unlock attendance",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=3",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "action",
+                  "value": "unlock_edit",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit and save attendance",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=3",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "status[1]",
+                  "value": "Late",
+                  "type": "text"
+                },
+                {
+                  "key": "status[2]",
+                  "value": "Present",
+                  "type": "text"
+                },
+                {
+                  "key": "status[3]",
+                  "value": "Present",
+                  "type": "text"
+                },
+                {
+                  "key": "status[4]",
+                  "value": "Present",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\",()=>pm.response.to.have.status(302));"
                 ]
               }
             }
@@ -1998,6 +4298,48 @@
           ]
         },
         {
+          "name": "Remove unused seeded enrollment",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=2",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "unenroll",
+                  "type": "text"
+                },
+                {
+                  "key": "student_class_id",
+                  "value": "7",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Attendance form saves own enrollment",
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -2018,208 +4360,10 @@
                   "key": "csrf_token",
                   "value": "{{csrf_token}}",
                   "type": "text"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Add grading component",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/save_component.php",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-Token",
-                "value": "{{csrf_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 50}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"JSON save result\", () => {",
-                  " const result = pm.response.json();",
-                  " pm.expect(result.success).to.eql(true);",
-                  " pm.expect(true).to.eql(true);",
-                  "});",
-                  "const component = pm.response.json().components.find(item => item.component_name === \"Fixture Component\");",
-                  "pm.test(\"New component returned\", () => pm.expect(component).to.exist);",
-                  "if (component) pm.collectionVariables.set(\"component_id\", component.component_id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update component weight",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/save_component.php",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-Token",
-                "value": "{{csrf_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":6}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"JSON save result\", () => {",
-                  " const result = pm.response.json();",
-                  " pm.expect(result.success).to.eql(true);",
-                  " pm.expect(result.total_weight === 106).to.eql(true);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Weight batch rejects foreign component",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/save_component.php",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-Token",
-                "value": "{{csrf_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":9,\"5\":1}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
-                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update component via form",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
-            "header": [],
-            "body": {
-              "mode": "urlencoded",
-              "urlencoded": [
-                {
-                  "key": "action",
-                  "value": "update",
-                  "type": "text"
                 },
                 {
-                  "key": "component_id",
-                  "value": "{{component_id}}",
-                  "type": "text"
-                },
-                {
-                  "key": "component_name",
-                  "value": "Fixture Renamed",
-                  "type": "text"
-                },
-                {
-                  "key": "weight_percentage",
-                  "value": "6",
-                  "type": "text"
-                },
-                {
-                  "key": "maximum_score",
-                  "value": "50",
-                  "type": "text"
-                },
-                {
-                  "key": "csrf_token",
-                  "value": "{{csrf_token}}",
+                  "key": "status[6]",
+                  "value": "Present",
                   "type": "text"
                 }
               ]
@@ -2238,107 +4382,13 @@
           ]
         },
         {
-          "name": "Cannot delete component with scores",
+          "name": "Reject reversed session times",
           "protocolProfileBehavior": {
             "followRedirects": false
           },
           "request": {
             "method": "POST",
-            "url": "{{base_url}}/api/save_component.php",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-Token",
-                "value": "{{csrf_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"class_id\": 1, \"action\": \"delete\", \"component_id\": 1}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete disposable component",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/api/save_component.php",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-Token",
-                "value": "{{csrf_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"class_id\":1,\"action\":\"delete\",\"component_id\":{{component_id}}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"JSON save result\", () => {",
-                  " const result = pm.response.json();",
-                  " pm.expect(result.success).to.eql(true);",
-                  " pm.expect(result.total_weight === 100).to.eql(true);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Add component via form",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
             "header": [],
             "body": {
               "mode": "urlencoded",
@@ -2349,18 +4399,18 @@
                   "type": "text"
                 },
                 {
-                  "key": "component_name",
-                  "value": "Form Component",
+                  "key": "session_date",
+                  "value": "2099-04-01",
                   "type": "text"
                 },
                 {
-                  "key": "weight_percentage",
-                  "value": "5",
+                  "key": "start_time",
+                  "value": "10:00",
                   "type": "text"
                 },
                 {
-                  "key": "maximum_score",
-                  "value": "40",
+                  "key": "end_time",
+                  "value": "09:00",
                   "type": "text"
                 },
                 {
@@ -2378,6 +4428,30 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor sessions",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"session_date\"));",
+                  "pm.test(\"Time validation feedback\",()=>pm.expect(pm.response.text()).to.include(\"End time must be later than start time.\"));"
                 ]
               }
             }
@@ -2603,48 +4677,6 @@
                   " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
                   "});",
                   "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"morgan@example.invalid\"));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Remove unused seeded enrollment",
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          },
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/instructor/students.php?class_id=2",
-            "header": [],
-            "body": {
-              "mode": "urlencoded",
-              "urlencoded": [
-                {
-                  "key": "action",
-                  "value": "unenroll",
-                  "type": "text"
-                },
-                {
-                  "key": "student_class_id",
-                  "value": "7",
-                  "type": "text"
-                },
-                {
-                  "key": "csrf_token",
-                  "value": "{{csrf_token}}",
-                  "type": "text"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
                 ]
               }
             }

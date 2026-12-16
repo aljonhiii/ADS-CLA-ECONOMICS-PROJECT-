@@ -126,8 +126,13 @@ try {
     [$definer] = $accounts['definer'];
     [$report, $reportName, $reportSecret] = $accounts['report'];
 
+    runSqlFile($admin, "$root/schema/migrations/002_admin_rbac.sql");
+    assertSameValue(9, (int)$admin->query("SELECT COUNT(*) FROM admin_permissions")->fetchColumn(), 'nine admin permissions');
+    assertSameValue([1], array_map('intval', $admin->query("SELECT user_id FROM admin_profiles JOIN users USING(user_id) WHERE is_full_access=1 AND account_status='active'")->fetchAll(PDO::FETCH_COLUMN)), 'single active full administrator before API tests');
     $schemaRights = [
-        'users' => 'SELECT, INSERT', 'students' => 'SELECT, INSERT',
+        'admin_profiles' => 'SELECT, INSERT, UPDATE', 'admin_permissions' => 'SELECT',
+        'user_admin_permissions' => 'SELECT, INSERT, DELETE',
+        'users' => 'SELECT, INSERT, UPDATE', 'students' => 'SELECT, INSERT',
         'instructors' => 'SELECT', 'subjects' => 'SELECT', 'classes' => 'SELECT',
         'student_classes' => 'SELECT, INSERT, DELETE',
         'class_sessions' => 'SELECT, INSERT, DELETE', 'attendance' => 'SELECT, INSERT, UPDATE',
