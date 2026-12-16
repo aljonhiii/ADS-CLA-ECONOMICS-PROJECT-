@@ -20,6 +20,10 @@ if (current_user()['role'] === 'instructor' && !instructor_owns_class($pdo, $cla
     http_response_code(403);
     die('Access denied.');
 }
+if (current_user()['role'] === 'dean' && !has_admin_permission('view_attendance', $pdo)) {
+    http_response_code(403);
+    die('Permission denied: view_attendance required.');
+}
 
 // Fetch class info
 $c_stmt = $pdo->prepare(

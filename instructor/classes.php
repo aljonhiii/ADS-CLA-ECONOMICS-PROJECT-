@@ -8,8 +8,9 @@
  */
 
 $page_title = 'My Classes';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['instructor']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);

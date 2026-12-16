@@ -1,15 +1,39 @@
 <?php
 /**
- * Dean — Read-only instructor records.
+ * Dean — Read-only Instructor Records
+ *
+ * Displays student grades and attendance logs for an instructor's classes,
+ * with full-screen preview for each table and date filtering on attendance logs.
  */
 
 require_once __DIR__ . '/../includes/permissions.php';
 require_once __DIR__ . '/../includes/grading_scale.php';
-require_role(['dean']);
+require_admin_permission('view_instructors');
 
 $pdo = db_connect();
 $instructor_id = (int)($_GET['instructor_id'] ?? 0);
 $class_id = (int)($_GET['class_id'] ?? 0);
+$att_date = trim($_GET['att_date'] ?? '');
+$date_from = trim($_GET['date_from'] ?? '');
+$date_to = trim($_GET['date_to'] ?? '');
+
+$is_valid_ymd = static function (string $val): bool {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $val)) {
+        return false;
+    }
+    [$y, $m, $d] = array_map('intval', explode('-', $val));
+    return checkdate($m, $d, $y);
+};
+
+if ($att_date !== '' && !$is_valid_ymd($att_date)) {
+    $att_date = '';
+}
+if ($date_from !== '' && !$is_valid_ymd($date_from)) {
+    $date_from = '';
+}
+if ($date_to !== '' && !$is_valid_ymd($date_to)) {
+    $date_to = '';
+}
 
 $profile_stmt = $pdo->prepare(
     'SELECT i.instructor_id, i.first_name, i.middle_name, i.last_name, i.department,
@@ -63,6 +87,8 @@ if ($class_id > 0 && !$selected_class) {
 $components = [];
 $students = [];
 $attendance_records = [];
+$session_dates_by_month = [];
+$valid_session_dates = [];
 $grade_map = [];
 $session_count = 0;
 
@@ -120,17 +146,50 @@ if ($selected_class) {
         }
     }
 
-    $attendance_stmt = $pdo->prepare(
+    // Available session dates for this class (grouped by month)
+    $dates_stmt = $pdo->prepare(
+        'SELECT DISTINCT cs.session_date
+         FROM class_sessions cs
+         WHERE cs.class_id = ? AND cs.session_date IS NOT NULL AND cs.session_date <> "0000-00-00"
+         ORDER BY cs.session_date DESC'
+    );
+    $dates_stmt->execute([$class_id]);
+    foreach ($dates_stmt->fetchAll(PDO::FETCH_COLUMN) as $sd) {
+        $ts = strtotime($sd);
+        if ($ts === false) continue;
+        $session_dates_by_month[date('F Y', $ts)][] = $sd;
+        $valid_session_dates[] = $sd;
+    }
+    if ($att_date !== '' && !in_array($att_date, $valid_session_dates, true)) {
+        $att_date = '';
+    }
+
+    $attendance_sql =
         'SELECT a.status, a.recorded_at, cs.session_date, cs.start_time, cs.end_time, cs.session_time,
                 st.student_number, st.first_name, st.middle_name, st.last_name, st.yr_section
          FROM attendance a
          JOIN class_sessions cs ON a.session_id = cs.session_id
          JOIN student_classes sc ON a.student_class_id = sc.student_class_id
          JOIN students st ON sc.student_id = st.student_id
-         WHERE sc.class_id = ? AND cs.class_id = ?
-         ORDER BY cs.session_date DESC, st.last_name ASC, st.first_name ASC'
-    );
-    $attendance_stmt->execute([$class_id, $class_id]);
+         WHERE sc.class_id = ? AND cs.class_id = ?';
+    $attendance_params = [$class_id, $class_id];
+
+    if ($att_date !== '') {
+        $attendance_sql .= ' AND cs.session_date = ?';
+        $attendance_params[] = $att_date;
+    }
+    if ($date_from !== '') {
+        $attendance_sql .= ' AND cs.session_date >= ?';
+        $attendance_params[] = $date_from;
+    }
+    if ($date_to !== '') {
+        $attendance_sql .= ' AND cs.session_date <= ?';
+        $attendance_params[] = $date_to;
+    }
+
+    $attendance_sql .= ' ORDER BY cs.session_date DESC, st.last_name ASC, st.first_name ASC';
+    $attendance_stmt = $pdo->prepare($attendance_sql);
+    $attendance_stmt->execute($attendance_params);
     $attendance_records = $attendance_stmt->fetchAll();
 
     $session_stmt = $pdo->prepare('SELECT COUNT(*) FROM class_sessions WHERE class_id = ?');
@@ -138,6 +197,7 @@ if ($selected_class) {
     $session_count = (int)$session_stmt->fetchColumn();
 }
 
+$has_date_filter = ($att_date !== '' || $date_from !== '' || $date_to !== '');
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
@@ -200,14 +260,34 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="badge bg-light text-secondary border">Read-only records</span>
         </div>
 
+        <!-- Table 1: Student Grades (with Full Screen Preview) -->
         <section class="mb-4" aria-labelledby="gradeRecordsHeading">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                <h2 class="h6 mb-0 fw-bold" id="gradeRecordsHeading">Student grades</h2>
-                <span class="small text-muted"><?php echo count($components); ?> grading components</span>
-            </div>
-            <div class="card">
+            <div class="card" id="instructorGradesRecordsCard">
+                <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 mb-0 fw-bold" id="gradeRecordsHeading">
+                            <i class="bi bi-award text-success me-1"></i>Student Grades
+                        </h2>
+                        <span class="badge bg-secondary"><?php echo count($components); ?> components</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="input-group input-group-sm" style="max-width: 220px;">
+                            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control border-start-0 ps-0" placeholder="Filter student..." data-table-search="instructorGradesTable">
+                        </div>
+                        <button type="button"
+                                class="btn btn-subtle btn-sm"
+                                data-fullscreen-target="#instructorGradesRecordsCard"
+                                data-fullscreen-mode="viewport"
+                                aria-expanded="false"
+                                aria-label="View student grades in full screen"
+                                title="View full screen">
+                            <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+                        </button>
+                    </div>
+                </div>
                 <div class="table-responsive table-responsive-sticky">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" id="instructorGradesTable">
                         <thead>
                             <tr>
                                 <th>Student</th>
@@ -251,9 +331,14 @@ require_once __DIR__ . '/../includes/header.php';
                                             <small class="d-block text-muted"><?php echo (int)$student['present_count']; ?>P / <?php echo (int)$student['late_count']; ?>L / <?php echo (int)$student['absent_count']; ?>A / <?php echo (int)$student['excused_count']; ?>E</small>
                                         </td>
                                         <td class="text-center">
-                                            <?php $college_grade = college_grade_from_percentage($student['final_grade'] !== null ? (float)$student['final_grade'] : null, $student['final_status']); ?>
-                                            <span class="fw-bold <?php echo $student['final_status'] === 'Fail' ? 'text-danger' : ($student['final_status'] === 'Pending' ? 'text-warning' : 'text-success'); ?>"><?php echo e($college_grade); ?></span>
-                                            <?php if ($student['final_grade'] !== null): ?>
+                                            <?php
+                                                $college_grade = college_grade_from_percentage($student['final_grade'] !== null ? (float)$student['final_grade'] : null, $student['final_status']);
+                                                $grade_color_cls = ($college_grade === 'N/A')
+                                                    ? 'text-muted'
+                                                    : ($student['final_status'] === 'Fail' ? 'text-danger' : 'text-success');
+                                            ?>
+                                            <span class="fw-bold <?php echo $grade_color_cls; ?>"><?php echo e($college_grade); ?></span>
+                                            <?php if ($student['final_grade'] !== null && $college_grade !== 'N/A'): ?>
                                                 <small class="d-block text-muted"><?php echo number_format((float)$student['final_grade'], 2); ?>%</small>
                                             <?php endif; ?>
                                         </td>
@@ -268,26 +353,94 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </section>
 
-        <section aria-labelledby="attendanceRecordsHeading">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                <h2 class="h6 mb-0 fw-bold" id="attendanceRecordsHeading">Attendance log</h2>
-                <span class="small text-muted"><?php echo count($attendance_records); ?> recorded entries</span>
-            </div>
-            <div class="card">
+        <!-- Table 2: Attendance Log (with Date Filtering & Full Screen Preview) -->
+        <section id="attendanceRecordsSection" aria-labelledby="attendanceRecordsHeading">
+            <div class="card" id="instructorAttendanceRecordsCard">
+                <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 mb-0 fw-bold" id="attendanceRecordsHeading">
+                            <i class="bi bi-calendar-check text-success me-1"></i>Attendance Log
+                        </h2>
+                        <span class="badge bg-secondary" data-count-for="instructorAttendanceTable">
+                            <?php echo count($attendance_records); ?> recorded entries
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="input-group input-group-sm" style="max-width: 220px;">
+                            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="text" id="instructorAttendanceSearchInput" class="form-control border-start-0 ps-0" placeholder="Filter student/status..." data-table-search="instructorAttendanceTable">
+                        </div>
+                        <button type="button"
+                                class="btn btn-subtle btn-sm"
+                                data-fullscreen-target="#instructorAttendanceRecordsCard"
+                                data-fullscreen-mode="viewport"
+                                aria-expanded="false"
+                                aria-label="View attendance log in full screen"
+                                title="View full screen">
+                            <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Date Filtering Bar for Attendance Log (In-Place AJAX so Full Screen stays active) -->
+                <div class="p-3 border-bottom bg-light records-fullscreen-toolbar">
+                    <form method="GET" action="instructor-records.php#attendanceRecordsSection" class="row g-2 align-items-end" id="instructorAttendanceDateFilterForm">
+                        <input type="hidden" name="instructor_id" value="<?php echo $instructor_id; ?>">
+                        <input type="hidden" name="class_id" value="<?php echo $class_id; ?>">
+                        <div class="col-md-4">
+                            <label for="instAttDateSelect" class="form-label small text-muted mb-1">Specific Session Date</label>
+                            <select name="att_date" id="instAttDateSelect" class="form-select form-select-sm">
+                                <option value="">All session dates</option>
+                                <?php foreach ($session_dates_by_month as $month_label => $month_dates): ?>
+                                    <optgroup label="<?php echo e($month_label); ?>">
+                                        <?php foreach ($month_dates as $sd): ?>
+                                            <option value="<?php echo e($sd); ?>" <?php echo $att_date === $sd ? 'selected' : ''; ?>>
+                                                <?php echo date('M d, Y', strtotime($sd)); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="instAttDateFrom" class="form-label small text-muted mb-1">From Date</label>
+                            <input type="date" name="date_from" id="instAttDateFrom" class="form-control form-control-sm" value="<?php echo e($date_from); ?>">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="instAttDateTo" class="form-label small text-muted mb-1">To Date</label>
+                            <input type="date" name="date_to" id="instAttDateTo" class="form-control form-control-sm" value="<?php echo e($date_to); ?>">
+                        </div>
+                        <div class="col-md-2 d-flex gap-2">
+                            <button type="submit" class="btn btn-forest btn-sm flex-grow-1" id="instAttFilterSubmitBtn">
+                                <i class="bi bi-funnel me-1"></i>Filter
+                            </button>
+                            <a href="instructor-records.php?instructor_id=<?php echo $instructor_id; ?>&amp;class_id=<?php echo $class_id; ?>#attendanceRecordsSection"
+                               id="instAttResetBtn"
+                               class="btn btn-subtle btn-sm<?php echo $has_date_filter ? '' : ' d-none'; ?>">Reset</a>
+                        </div>
+                    </form>
+                </div>
+
                 <div class="table-responsive table-responsive-sticky" style="max-height: 520px;">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" id="instructorAttendanceTable">
                         <thead>
                             <tr>
                                 <th>Date &amp; Time</th>
                                 <th>Student</th>
                                 <th>Year &amp; Section</th>
-                                <th>Status</th>
+                                <th class="text-center">Status</th>
                                 <th>Recorded At</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($attendance_records)): ?>
-                                <tr><td colspan="5" class="text-center py-4 text-muted">No attendance entries have been recorded for this class.</td></tr>
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">
+                                        <?php echo $has_date_filter
+                                            ? 'No attendance entries match the selected date filter.'
+                                            : 'No attendance entries have been recorded for this class.'; ?>
+                                    </td>
+                                </tr>
                             <?php else: ?>
                                 <?php foreach ($attendance_records as $record): ?>
                                     <?php
@@ -296,12 +449,18 @@ require_once __DIR__ . '/../includes/header.php';
                                     if (!empty($record['end_time'])) {
                                         $session_time_label .= ' - ' . date('g:i A', strtotime($record['end_time']));
                                     }
+                                    $status_badge_cls = match ($record['status']) {
+                                        'Present' => 'bg-success',
+                                        'Absent'  => 'bg-danger',
+                                        'Late'    => 'bg-warning',
+                                        default   => 'bg-info',
+                                    };
                                     ?>
                                     <tr>
                                         <td><?php echo date('M j, Y', strtotime($record['session_date'])); ?><small class="d-block text-muted"><?php echo e($session_time_label); ?></small></td>
                                         <td><?php echo e($record['last_name'] . ', ' . $record['first_name'] . ' ' . ($record['middle_name'] ?? '')); ?><small class="d-block text-muted"><?php echo e($record['student_number']); ?></small></td>
-                                        <td><?php echo e($record['yr_section']); ?></td>
-                                        <td><?php echo e($record['status']); ?></td>
+                                        <td><span class="badge bg-secondary"><?php echo e($record['yr_section']); ?></span></td>
+                                        <td class="text-center"><span class="badge <?php echo $status_badge_cls; ?>"><?php echo e($record['status']); ?></span></td>
                                         <td class="small text-muted"><?php echo e(date('M j, Y g:i A', strtotime($record['recorded_at']))); ?></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -313,5 +472,98 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
     <?php endif; ?>
 <?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const filterForm = document.getElementById('instructorAttendanceDateFilterForm');
+    const attTable = document.getElementById('instructorAttendanceTable');
+    if (!filterForm || !attTable) return;
+
+    const dateSelect = document.getElementById('instAttDateSelect');
+    const dateFrom = document.getElementById('instAttDateFrom');
+    const dateTo = document.getElementById('instAttDateTo');
+    const resetBtn = document.getElementById('instAttResetBtn');
+    const searchInput = document.getElementById('instructorAttendanceSearchInput');
+    const countBadge = document.querySelector('[data-count-for="instructorAttendanceTable"]');
+
+    let activeFetchController = null;
+
+    function syncResetVisibility() {
+        if (!resetBtn) return;
+        const hasFilter = Boolean(dateSelect.value || dateFrom.value || dateTo.value);
+        resetBtn.classList.toggle('d-none', !hasFilter);
+    }
+
+    async function applyInPlaceDateFilter() {
+        const params = new URLSearchParams(new FormData(filterForm));
+        const url = 'instructor-records.php?' + params.toString();
+
+        if (activeFetchController) activeFetchController.abort();
+        activeFetchController = new AbortController();
+
+        const tbody = attTable.querySelector('tbody');
+        if (tbody) tbody.style.opacity = '0.5';
+
+        try {
+            const res = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: activeFetchController.signal
+            });
+            if (!res.ok) throw new Error('Filter request failed');
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const freshTbody = doc.querySelector('#instructorAttendanceTable tbody');
+            const freshCount = doc.querySelector('[data-count-for="instructorAttendanceTable"]');
+
+            if (freshTbody && tbody) {
+                tbody.innerHTML = freshTbody.innerHTML;
+            }
+            if (freshCount && countBadge) {
+                countBadge.textContent = freshCount.textContent;
+            }
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, '', url + '#attendanceRecordsSection');
+            }
+            syncResetVisibility();
+
+            // Re-apply live text search on the newly filtered rows
+            if (searchInput && searchInput.value.trim() !== '') {
+                searchInput.dispatchEvent(new Event('input'));
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') {
+                // Graceful fallback to standard navigation only on network failure
+                window.location.href = url + '#attendanceRecordsSection';
+            }
+        } finally {
+            if (tbody) tbody.style.opacity = '1';
+        }
+    }
+
+    dateSelect.addEventListener('change', function () {
+        dateFrom.value = '';
+        dateTo.value = '';
+        applyInPlaceDateFilter();
+    });
+
+    filterForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (dateFrom.value || dateTo.value) {
+            dateSelect.value = '';
+        }
+        applyInPlaceDateFilter();
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            dateSelect.value = '';
+            dateFrom.value = '';
+            dateTo.value = '';
+            applyInPlaceDateFilter();
+        });
+    }
+});
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

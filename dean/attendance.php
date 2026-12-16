@@ -8,7 +8,7 @@
 
 $page_title = 'Attendance Audit';
 require_once __DIR__ . '/../includes/permissions.php';
-require_role(['dean']);
+require_admin_permission('view_attendance');
 require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();

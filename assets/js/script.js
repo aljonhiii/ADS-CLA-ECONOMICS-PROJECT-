@@ -416,6 +416,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         let fallbackExpanded = false;
         let bodyOverflowBeforeExpand = '';
+        const prefersViewportMode = toggle.getAttribute('data-fullscreen-mode') === 'viewport'
+            || Boolean(target.querySelector('select, input[type="date"]'));
 
         function setRecordsExpanded(expanded) {
             const wasExpanded = target.classList.contains('records-fullscreen-expanded');
@@ -425,8 +427,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const label = expanded ? 'Exit full screen view' : 'View records in full screen';
             toggle.setAttribute('aria-label', label);
             toggle.title = label;
-            const icon = toggle.querySelector('i');
-            if (icon) icon.className = expanded ? 'bi bi-fullscreen-exit me-1' : 'bi bi-arrows-fullscreen me-1';
+            toggle.innerHTML = expanded
+                ? '<i class="bi bi-fullscreen-exit me-1" aria-hidden="true"></i>Exit Full Screen'
+                : '<i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen';
 
             if (expanded && !wasExpanded) {
                 bodyOverflowBeforeExpand = document.body.style.overflow;
@@ -448,15 +451,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            if (typeof target.requestFullscreen === 'function') {
-                target.requestFullscreen().catch(function () {
-                    fallbackExpanded = true;
-                    setRecordsExpanded(true);
-                });
-            } else {
+            // Use viewport-fixed fullscreen for cards with native date/select filters so pickers & filtering never exit fullscreen
+            if (prefersViewportMode || typeof target.requestFullscreen !== 'function') {
                 fallbackExpanded = true;
                 setRecordsExpanded(true);
+                return;
             }
+
+            target.requestFullscreen().catch(function () {
+                fallbackExpanded = true;
+                setRecordsExpanded(true);
+            });
         });
 
         document.addEventListener('fullscreenchange', function () {
@@ -627,15 +632,130 @@ document.addEventListener('DOMContentLoaded', function () {
             const result = totalWeighted >= threshold ? 'Pass' : 'Fail';
             const collegeGrade = collegeGradeForPercentage(totalWeighted, result);
             badgeEl.className = `badge ${result === 'Pass' ? 'bg-success' : 'bg-danger'} student-preview-badge`;
-            badgeEl.textContent = `Preview: ${collegeGrade} (${totalWeighted.toFixed(1)}%)`;
+            badgeEl.textContent = `${collegeGrade} (${totalWeighted.toFixed(1)}%)`;
         } else if (hasAnyScore) {
             badgeEl.className = 'badge bg-warning text-dark student-preview-badge';
-            badgeEl.textContent = `INC (${totalWeighted.toFixed(1)}% so far)`;
+            badgeEl.textContent = `Partial (${totalWeighted.toFixed(1)}%)`;
         } else {
             badgeEl.className = 'badge bg-light text-secondary student-preview-badge';
-            badgeEl.textContent = 'INC';
+            badgeEl.textContent = 'N/A';
         }
 
+    }
+
+    function updateActualGradePreview(input) {
+        if (!input) return;
+        const row = input.closest('tr');
+        const previewEl = row?.querySelector('.actual-grade-preview');
+        const threshold = parseFloat(input.getAttribute('data-threshold') || row?.getAttribute('data-threshold')) || 75.0;
+        const raw = input.value.trim();
+
+        if (raw === '') {
+            input.classList.remove('is-error');
+            input.setAttribute('aria-invalid', 'false');
+            if (previewEl) {
+                previewEl.className = 'd-block mt-1 text-muted actual-grade-preview';
+                previewEl.textContent = 'Uses system grade';
+            }
+            return;
+        }
+
+        const val = Number(raw);
+        if (!Number.isFinite(val) || val < 0 || val > 100) {
+            input.classList.add('is-error');
+            input.setAttribute('aria-invalid', 'true');
+            if (previewEl) {
+                previewEl.className = 'd-block mt-1 text-danger fw-semibold actual-grade-preview';
+                previewEl.textContent = 'Enter 0 – 100';
+            }
+            return;
+        }
+
+        input.classList.remove('is-error');
+        input.setAttribute('aria-invalid', 'false');
+        const rounded = Math.round(val * 100) / 100;
+        const result = rounded >= threshold ? 'Pass' : 'Fail';
+        const collegeGrade = collegeGradeForPercentage(rounded, result);
+        if (previewEl) {
+            previewEl.className = `d-block mt-1 fw-semibold actual-grade-preview ${result === 'Pass' ? 'text-success' : 'text-danger'}`;
+            previewEl.textContent = `Actual: ${collegeGrade} (${result})`;
+        }
+    }
+
+    document.querySelectorAll('.actual-grade-input').forEach(function (input) {
+        input.addEventListener('input', function () {
+            updateActualGradePreview(this);
+        });
+        input.addEventListener('focus', function () {
+            const row = this.closest('tr');
+            if (row) {
+                document.querySelectorAll('tr.is-active-row').forEach(r => r.classList.remove('is-active-row'));
+                row.classList.add('is-active-row');
+            }
+            this.select();
+        });
+        input.addEventListener('blur', function () {
+            const row = this.closest('tr');
+            if (row) row.classList.remove('is-active-row');
+        });
+        updateActualGradePreview(input);
+    });
+
+    // Grade Matrix Save vs Finalize modal integration
+    const gradesMatrixForm = document.getElementById('gradesMatrixForm');
+    const gradesMatrixAction = document.getElementById('gradesMatrixAction');
+    const saveAllGradesBtn = document.getElementById('saveAllGradesBtn');
+    const openGradesFinalizeBtn = document.getElementById('openGradesFinalizeBtn');
+    const confirmGradesFinalizeBtn = document.getElementById('confirmGradesFinalizeBtn');
+    const gradesFinalizeSummary = document.getElementById('gradesFinalizeSummary');
+
+    if (saveAllGradesBtn && gradesMatrixAction) {
+        saveAllGradesBtn.addEventListener('click', function () {
+            gradesMatrixAction.value = 'save_scores';
+        });
+    }
+
+    if (openGradesFinalizeBtn && gradesFinalizeSummary) {
+        openGradesFinalizeBtn.addEventListener('click', function () {
+            const rows = document.querySelectorAll('#gradesMatrixTable tbody tr[data-sc-id]');
+            let manualCount = 0;
+            let systemCount = 0;
+            let pendingCount = 0;
+            rows.forEach(function (row) {
+                const actualInp = row.querySelector('.actual-grade-input');
+                const rawActual = actualInp ? actualInp.value.trim() : '';
+                if (rawActual !== '' && Number.isFinite(Number(rawActual)) && Number(rawActual) >= 0 && Number(rawActual) <= 100) {
+                    manualCount++;
+                } else {
+                    const badgeText = row.querySelector('.student-preview-badge')?.textContent || '';
+                    if (badgeText && badgeText !== 'N/A' && !badgeText.startsWith('Partial') && !badgeText.startsWith('Weights') && !badgeText.startsWith('Correct')) {
+                        systemCount++;
+                    } else {
+                        pendingCount++;
+                    }
+                }
+            });
+            gradesFinalizeSummary.innerHTML =
+                `<strong>${rows.length}</strong> students total: ` +
+                `<strong>${manualCount}</strong> manual actual grade${manualCount === 1 ? '' : 's'}, ` +
+                `<strong>${systemCount}</strong> system-calculated, ` +
+                `<strong>${pendingCount}</strong> pending.`;
+        });
+    }
+
+    if (confirmGradesFinalizeBtn && gradesMatrixForm && gradesMatrixAction) {
+        confirmGradesFinalizeBtn.addEventListener('click', function () {
+            const invalidField = gradesMatrixForm.querySelector('.is-error');
+            if (invalidField) {
+                const modal = this.closest('.modal');
+                closeModal(modal);
+                invalidField.focus();
+                showToast('Please correct invalid scores or actual final grades before finalizing.', 'danger', 3500);
+                return;
+            }
+            gradesMatrixAction.value = 'finalize_grades';
+            gradesMatrixForm.requestSubmit();
+        });
     }
 
     scoreInputs.forEach(function (input) {
@@ -923,16 +1043,6 @@ document.addEventListener('DOMContentLoaded', function () {
             updateWeightTotal();
             if (nameInput) nameInput.focus();
             showToast(`Preset loaded: <strong>${name} (${weight}%)</strong>. Click 'Add' to save.`, 'info', 2500);
-        });
-    });
-
-    // ─── Confirmation Dialogs ───────────────────────────
-    document.querySelectorAll('[data-confirm]').forEach(function (el) {
-        el.addEventListener('click', function (e) {
-            const message = this.getAttribute('data-confirm') || 'Are you sure?';
-            if (!confirm(message)) {
-                e.preventDefault();
-            }
         });
     });
 

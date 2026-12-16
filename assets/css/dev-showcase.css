@@ -1,0 +1,1558 @@
+/* ============================================================
+   About the Developers — Editorial Interactive Showcase
+   Art Direction: Matte Obsidian Black + Layered Slate Charcoal +
+   Off-White Cream Typography + Restrained Electric Acid-Lime Accents.
+   Scoped exclusively to the login page trigger & overlay.
+   ============================================================ */
+
+/* ─── 1. Trigger Button Below Login Form ──────────────────── */
+.auth-devs-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0.25rem;
+}
+
+.auth-devs-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.55rem 0.9rem;
+    background: #fafaf8;
+    color: #17231e;
+    border: 1px solid #d5ddd8;
+    border-radius: 8px;
+    font-family: var(--font-body, 'Inter', sans-serif);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.auth-devs-trigger:hover {
+    background: #111113;
+    border-color: #111113;
+    color: #f3f1ec;
+}
+
+.auth-devs-trigger:focus-visible {
+    outline: 2px solid #111113;
+    outline-offset: 2px;
+}
+
+.auth-devs-trigger-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.auth-devs-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: #1c1c20;
+    box-shadow: 3px 3px 0 #b8f85c;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.auth-devs-trigger:hover .auth-devs-swatch {
+    transform: rotate(45deg);
+}
+
+.auth-devs-trigger-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #65736d;
+    transition: color 0.18s ease;
+}
+
+.auth-devs-trigger:hover .auth-devs-trigger-right {
+    color: #b8f85c;
+}
+
+.auth-devs-trigger-right i {
+    font-size: 0.85rem;
+    transition: transform 0.18s ease;
+}
+
+.auth-devs-trigger:hover .auth-devs-trigger-right i {
+    transform: translateX(3px);
+}
+
+/* ─── 2. Showcase Overlay Tokens & Shell ──────────────────── */
+.dev-showcase-overlay {
+    --dev-canvas:        #191112;
+    --dev-burgundy:      #1d1d21;
+    --dev-burgundy-deep: #151518;
+    --dev-oxblood:       #141417;
+    --dev-forest-noir:   #111214;
+    --dev-slate-card:    #25252b;
+    --dev-cream:         #f3f1ec;
+    --dev-cream-soft:    rgba(243, 241, 236, 0.8);
+    --dev-cream-muted:   rgba(243, 241, 236, 0.55);
+    --dev-hairline:      rgba(243, 241, 236, 0.16);
+    --dev-lime:          #b8f85c;
+    --dev-ink:           #0b0b0c;
+    --dev-font-display:  'Anton', Impact, 'Arial Narrow', sans-serif;
+    --dev-font-script:   'Caveat', Georgia, cursive;
+    --dev-font-body:     var(--font-body, 'Inter', -apple-system, sans-serif);
+    --dev-ease-enter:    cubic-bezier(0.16, 1, 0.3, 1);
+    --dev-ease-exit:     cubic-bezier(0.4, 0, 1, 1);
+
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.22s var(--dev-ease-exit), visibility 0s linear 0.22s;
+    font-family: var(--dev-font-body);
+    color: var(--dev-cream);
+}
+
+.dev-showcase-overlay[hidden] {
+    display: none;
+}
+
+.dev-showcase-overlay.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.36s var(--dev-ease-enter), visibility 0s linear 0s;
+}
+
+.dev-showcase-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(14, 9, 10, 0.9);
+}
+
+.dev-showcase-shell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    max-width: 1480px;
+    margin: auto;
+    background-color: var(--dev-canvas);
+    overflow: hidden;
+    transform: translateY(18px) scale(0.985);
+    transition: transform 0.22s var(--dev-ease-exit);
+}
+
+/* Subtle tactile editorial paper grain (matte, zero glassmorphism) */
+.dev-showcase-shell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.dev-showcase-overlay.is-open .dev-showcase-shell {
+    transform: translateY(0) scale(1);
+    transition: transform 0.44s var(--dev-ease-enter);
+}
+
+@media (min-width: 1520px) {
+    .dev-showcase-overlay {
+        padding: 1.5rem;
+    }
+    .dev-showcase-shell {
+        border: 1px solid rgba(244, 237, 226, 0.14);
+        border-radius: 14px;
+        box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65);
+    }
+}
+
+/* ─── 3. Top Editorial Folio Bar ──────────────────────────── */
+.dev-folio-bar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem clamp(1.25rem, 3.2vw, 2.75rem);
+    border-bottom: 1px solid var(--dev-hairline);
+    flex: 0 0 auto;
+}
+
+.dev-folio-left,
+.dev-folio-right {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.dev-folio-label,
+.dev-folio-project,
+.dev-folio-counter {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--dev-cream-soft);
+    font-variant-numeric: tabular-nums;
+}
+
+.dev-folio-sep {
+    width: 24px;
+    height: 1px;
+    background: var(--dev-hairline);
+}
+
+.dev-folio-project {
+    color: var(--dev-cream-muted);
+}
+
+.dev-folio-counter {
+    color: var(--dev-cream);
+}
+
+.dev-close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 36px;
+    padding: 0.35rem 0.75rem;
+    background: transparent;
+    color: var(--dev-cream);
+    border: 1px solid var(--dev-hairline);
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.dev-close-btn:hover {
+    background: var(--dev-cream);
+    border-color: var(--dev-cream);
+    color: var(--dev-ink);
+}
+
+.dev-close-btn:focus-visible {
+    outline: 2px solid var(--dev-lime);
+    outline-offset: 2px;
+}
+
+.dev-close-icon {
+    display: inline-flex;
+    font-size: 0.8rem;
+}
+
+/* ─── 4. Main Editorial Stage & Watermark ─────────────────── */
+.dev-stage {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(0.75rem, 2vw, 1.5rem) clamp(1.25rem, 3.2vw, 2.75rem);
+    overflow: hidden;
+    user-select: none;
+    touch-action: pan-y;
+    cursor: grab;
+}
+
+.dev-stage.is-dragging {
+    cursor: grabbing;
+}
+
+.dev-bg-watermark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--dev-font-display);
+    font-size: clamp(10rem, 32vw, 27rem);
+    line-height: 0.85;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: transparent;
+    -webkit-text-stroke: 1.25px rgba(120, 28, 32, 0.42);
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 0;
+    transition: opacity 0.28s ease, transform 0.45s var(--dev-ease-enter);
+}
+
+.dev-sparkle {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    transition: transform 0.45s var(--dev-ease-enter);
+}
+
+.dev-sparkle-top {
+    top: 9%;
+    left: 56%;
+    width: 14px;
+    height: 14px;
+    fill: var(--dev-cream);
+    opacity: 0.9;
+}
+
+.dev-sparkle-bottom {
+    bottom: 13%;
+    left: 33%;
+    width: 20px;
+    height: 20px;
+    fill: var(--dev-lime);
+    opacity: 0.95;
+}
+
+/* ─── 5. Swipeable Deck & Slide Transitions ───────────────── */
+.dev-deck-viewport {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    max-width: 1260px;
+    display: grid;
+    align-items: center;
+}
+
+.dev-slide {
+    grid-area: 1 / 1;
+    width: 100%;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(72px, 0, 0) scale(0.96);
+    transition: transform 0.46s var(--dev-ease-enter), opacity 0.34s ease;
+    will-change: transform, opacity;
+}
+
+.dev-slide.is-active {
+    position: relative;
+    z-index: 3;
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+.dev-slide.is-prev {
+    z-index: 1;
+    opacity: 0;
+    transform: translate3d(-88px, 0, 0) scale(0.95);
+}
+
+.dev-slide.is-next {
+    z-index: 1;
+    opacity: 0;
+    transform: translate3d(88px, 0, 0) scale(0.95);
+}
+
+.dev-stage.is-dragging .dev-slide.is-active {
+    transition: none;
+}
+
+.dev-slide-grid {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.84fr) minmax(0, 1.56fr);
+    gap: clamp(1.5rem, 3.5vw, 3.5rem);
+    align-items: center;
+}
+
+/* ─── 6. Left Editorial Intro Column (Ref 2 Homage) ───────── */
+.dev-intro-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding-right: 0.5rem;
+}
+
+.dev-big-index {
+    font-family: var(--dev-font-display);
+    font-size: clamp(3.4rem, 6.2vw, 5.2rem);
+    line-height: 0.92;
+    letter-spacing: 0.02em;
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--dev-lime);
+    margin-bottom: 0.8rem;
+}
+
+.dev-eyebrow-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.7rem;
+}
+
+.dev-eyebrow-rule {
+    width: 28px;
+    height: 1px;
+    background: var(--dev-cream-soft);
+}
+
+.dev-eyebrow-text {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--dev-cream-soft);
+}
+
+.dev-intro-headline {
+    margin: 0 0 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.dev-intro-hi {
+    font-family: var(--dev-font-display);
+    font-size: clamp(2.8rem, 5.2vw, 4.4rem);
+    line-height: 0.92;
+    letter-spacing: 0.015em;
+    color: var(--dev-cream);
+    text-transform: uppercase;
+}
+
+.dev-intro-script {
+    font-family: var(--dev-font-script);
+    font-size: clamp(2.35rem, 4vw, 3.35rem);
+    font-weight: 700;
+    line-height: 0.88;
+    margin-top: -0.25rem;
+    margin-left: 1.4rem;
+    transform: rotate(-5deg);
+    display: inline-block;
+}
+
+.dev-script-lime {
+    color: var(--dev-lime);
+}
+
+.dev-script-cream {
+    color: var(--dev-cream);
+}
+
+.dev-intro-tagline {
+    margin: 0 0 1.4rem;
+    max-width: 30ch;
+    font-size: 0.92rem;
+    line-height: 1.58;
+    color: var(--dev-cream-soft);
+}
+
+.dev-intro-tags {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    max-width: 260px;
+}
+
+.dev-intro-tags li {
+    padding: 0.55rem 0;
+    border-top: 1px solid var(--dev-hairline);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--dev-cream-muted);
+}
+
+.dev-intro-tags li:last-child {
+    border-bottom: 1px solid var(--dev-hairline);
+}
+
+/* Staggered entrance on active slide text */
+.dev-slide.is-active .dev-big-index,
+.dev-slide.is-active .dev-intro-headline,
+.dev-slide.is-active .dev-intro-tagline {
+    animation: devRiseIn 0.48s var(--dev-ease-enter) both;
+}
+
+.dev-slide.is-active .dev-intro-headline { animation-delay: 0.05s; }
+.dev-slide.is-active .dev-intro-tagline  { animation-delay: 0.1s; }
+
+@keyframes devRiseIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── 7. Right Layered Dual-Card Spread (Ref 1 & Ref 2) ───── */
+.dev-spread-col {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(250px, 1fr) minmax(260px, 1.04fr);
+    gap: clamp(0.85rem, 1.8vw, 1.45rem);
+    align-items: center;
+    padding: 0.85rem 0.4rem;
+}
+
+/* Card 1: Magazine Poster Card */
+.dev-poster-card {
+    --poster-bg:         var(--dev-burgundy);
+    --poster-ink:        var(--dev-cream);
+    --poster-outline:    rgba(244, 237, 226, 0.78);
+    --poster-muted:      rgba(244, 237, 226, 0.72);
+    --poster-border:     rgba(244, 237, 226, 0.14);
+
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: clamp(390px, 54vh, 470px);
+    padding: 1.25rem 1.3rem 1.2rem;
+    background: var(--poster-bg);
+    color: var(--poster-ink);
+    border: 1px solid var(--poster-border);
+    border-radius: 10px;
+    box-shadow: 0 24px 44px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+    transform: rotate(var(--poster-tilt, -2deg));
+    transition: transform 0.35s var(--dev-ease-enter), box-shadow 0.35s ease;
+}
+
+.dev-poster-card:hover {
+    transform: rotate(calc(var(--poster-tilt, -2deg) * 0.45)) translateY(-3px);
+    box-shadow: 0 28px 52px rgba(0, 0, 0, 0.56);
+}
+
+.dev-poster-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    line-height: 1.45;
+    color: var(--poster-muted);
+}
+
+.dev-meta-col {
+    display: flex;
+    flex-direction: column;
+}
+
+.dev-meta-right {
+    text-align: right;
+}
+
+.dev-poster-hero {
+    position: relative;
+    margin: 0.85rem 0 0.75rem;
+    padding-bottom: 1.25rem;
+}
+
+.dev-poster-word {
+    font-family: var(--dev-font-display);
+    font-size: clamp(3.3rem, 5.8vw, 5.15rem);
+    line-height: 0.88;
+    letter-spacing: 0.015em;
+    text-transform: uppercase;
+    user-select: none;
+}
+
+.dev-word-solid {
+    color: var(--poster-ink);
+}
+
+.dev-word-outline {
+    color: transparent;
+    -webkit-text-stroke: 1.35px var(--poster-outline);
+}
+
+/* Borderless Editorial Sticker Cutout Portrait (Ref Close-up Style) */
+.dev-portrait-slot {
+    position: absolute;
+    right: 10px;
+    bottom: 14px;
+    width: clamp(118px, 11.5vw, 150px);
+    height: clamp(152px, 15vw, 192px);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.dev-portrait-slot.has-photo {
+    right: -8px;
+    bottom: -4px;
+    width: clamp(185px, 19vw, 248px);
+    height: clamp(230px, 31vh, 295px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+}
+
+.dev-portrait-cutout {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: bottom right;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    /* Editorial monochrome + crisp white die-cut sticker contour matching reference */
+    filter:
+        grayscale(100%)
+        contrast(1.1)
+        drop-shadow(2.2px 0 0 #ffffff)
+        drop-shadow(-2.2px 0 0 #ffffff)
+        drop-shadow(0 2.2px 0 #ffffff)
+        drop-shadow(0 -2.2px 0 #ffffff)
+        drop-shadow(1.6px 1.6px 0 #ffffff)
+        drop-shadow(-1.6px -1.6px 0 #ffffff)
+        drop-shadow(1.6px -1.6px 0 #ffffff)
+        drop-shadow(-1.6px 1.6px 0 #ffffff)
+        drop-shadow(0 12px 22px rgba(0, 0, 0, 0.34));
+    transition: transform 0.38s var(--dev-ease-enter);
+}
+
+.dev-poster-card:hover .dev-portrait-cutout {
+    transform: scale(1.025) translateY(-2px);
+}
+
+/* On White Poster cards, keep cutout borderless with crisp depth lift */
+.dev-theme-oxblood-split .dev-portrait-cutout,
+.dev-theme-crimson-ink .dev-portrait-cutout,
+.dev-theme-crimson-cream .dev-portrait-cutout {
+    filter:
+        grayscale(100%)
+        contrast(1.1)
+        drop-shadow(2px 0 0 #ffffff)
+        drop-shadow(-2px 0 0 #ffffff)
+        drop-shadow(0 -2px 0 #ffffff)
+        drop-shadow(0 12px 22px rgba(17, 17, 19, 0.24));
+}
+
+.dev-portrait-plate {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.5rem;
+    background: #101013;
+    color: var(--dev-cream);
+    border: 2px solid var(--dev-cream);
+    border-radius: 4px;
+    box-shadow: 0 14px 26px rgba(0, 0, 0, 0.38);
+    overflow: hidden;
+}
+
+.dev-portrait-plate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.1;
+    background-image: repeating-linear-gradient(
+        -45deg,
+        var(--dev-cream) 0,
+        var(--dev-cream) 1px,
+        transparent 1px,
+        transparent 8px
+    );
+    pointer-events: none;
+}
+
+.dev-plate-corner {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-color: var(--dev-lime);
+    border-style: solid;
+    z-index: 2;
+}
+
+.dev-plate-tl {
+    top: 5px;
+    left: 5px;
+    border-width: 1.5px 0 0 1.5px;
+}
+
+.dev-plate-br {
+    right: 5px;
+    bottom: 5px;
+    border-width: 0 1.5px 1.5px 0;
+}
+
+.dev-plate-code,
+.dev-plate-caption {
+    position: relative;
+    z-index: 2;
+    font-size: 0.52rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: rgba(244, 237, 226, 0.72);
+}
+
+.dev-plate-initials {
+    position: relative;
+    z-index: 2;
+    font-family: var(--dev-font-display);
+    font-size: clamp(2.4rem, 3.6vw, 3.2rem);
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: var(--dev-cream);
+}
+
+.dev-poster-signature {
+    position: relative;
+    z-index: 5;
+    display: inline-block;
+    margin-top: 0.75rem;
+    font-family: var(--dev-font-script);
+    font-size: clamp(2.15rem, 3.3vw, 2.85rem);
+    font-weight: 700;
+    line-height: 0.9;
+    color: var(--poster-ink);
+    transform: rotate(-7deg);
+    text-shadow: 0 3px 12px rgba(0, 0, 0, 0.42);
+}
+
+.dev-poster-foot {
+    position: relative;
+    z-index: 4;
+    max-width: 54%;
+    margin-top: auto;
+}
+
+.dev-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.62rem;
+    border: 1px solid var(--poster-border);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.18);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 0.55rem;
+}
+
+.dev-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dev-lime);
+}
+
+.dev-poster-motto {
+    margin: 0;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--poster-ink);
+}
+
+/* Editorial Pill Stickers (Ref 1 & Ref 2: HOLA!, THAT'S ME!, SWIPE →) */
+.dev-sticker {
+    position: absolute;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.72rem;
+    border-radius: 999px;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.dev-sticker-lime {
+    background: var(--dev-lime);
+    color: var(--dev-ink);
+}
+
+.dev-sticker-ink {
+    background: var(--dev-ink);
+    color: var(--dev-cream);
+    border: 1px solid rgba(244, 237, 226, 0.2);
+}
+
+.dev-sticker-a {
+    top: 26%;
+    right: 6px;
+    transform: rotate(8deg);
+}
+
+.dev-sticker-b {
+    top: -13px;
+    right: 16px;
+    transform: rotate(-6deg);
+}
+
+/* Card 2: Companion Bio & Spec Dossier Card */
+.dev-dossier-card {
+    --dossier-bg:       var(--dev-burgundy-deep);
+    --dossier-ink:      var(--dev-cream);
+    --dossier-soft:     rgba(244, 237, 226, 0.85);
+    --dossier-muted:    rgba(244, 237, 226, 0.62);
+    --dossier-hairline: rgba(244, 237, 226, 0.18);
+
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: clamp(360px, 50vh, 438px);
+    padding: 1.5rem 1.4rem 1.3rem;
+    background: var(--dossier-bg);
+    color: var(--dossier-ink);
+    border: 1px solid var(--dossier-hairline);
+    border-radius: 10px;
+    box-shadow: 0 20px 38px rgba(0, 0, 0, 0.42);
+    transform: rotate(var(--dossier-tilt, 1.8deg)) translateY(14px);
+    transition: transform 0.35s var(--dev-ease-enter), box-shadow 0.35s ease;
+}
+
+.dev-dossier-card:hover {
+    transform: rotate(calc(var(--dossier-tilt, 1.8deg) * 0.45)) translateY(10px);
+}
+
+.dev-dossier-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+}
+
+.dev-dossier-eyebrow {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--dossier-muted);
+    margin-bottom: 0.25rem;
+}
+
+.dev-dossier-name {
+    font-family: var(--dev-font-display);
+    font-size: clamp(1.55rem, 2.3vw, 2.05rem);
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--dossier-ink);
+}
+
+.dev-dossier-script {
+    display: inline-block;
+    font-family: var(--dev-font-script);
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--dossier-ink);
+    opacity: 0.9;
+    transform: rotate(-4deg);
+    margin-top: 0.15rem;
+}
+
+.dev-mini-stamp {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 62px;
+    border: 1px solid var(--dossier-hairline);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.16);
+    text-align: center;
+}
+
+.dev-mini-stamp-num {
+    font-family: var(--dev-font-display);
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--dev-lime);
+}
+
+.dev-mini-stamp-sub {
+    font-size: 0.5rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--dossier-muted);
+    margin-top: 0.15rem;
+}
+
+.dev-dossier-bio {
+    margin: 0 0 1.15rem;
+    font-size: 0.84rem;
+    line-height: 1.6;
+    color: var(--dossier-soft);
+}
+
+.dev-spec-table {
+    margin: auto 0 0;
+    padding: 0;
+}
+
+.dev-spec-row {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 0.65rem;
+    align-items: baseline;
+    padding: 0.52rem 0;
+    border-top: 1px solid var(--dossier-hairline);
+}
+
+.dev-spec-row:last-child {
+    border-bottom: 1px solid var(--dossier-hairline);
+}
+
+.dev-spec-row dt {
+    margin: 0;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dossier-muted);
+}
+
+.dev-spec-row dd {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--dossier-ink);
+    line-height: 1.4;
+}
+
+/* Clickable Portfolio CTA inside Dossier Card */
+.dev-portfolio-row {
+    margin-top: 0.95rem;
+}
+
+.dev-portfolio-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--dossier-hairline);
+    background: rgba(0, 0, 0, 0.14);
+    color: var(--dossier-ink);
+    text-decoration: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.dev-portfolio-link:hover {
+    background: var(--dev-lime);
+    border-color: var(--dev-lime);
+    color: var(--dev-ink);
+    transform: translateY(-1px);
+}
+
+.dev-portfolio-link:focus-visible {
+    outline: 2px solid var(--dev-lime);
+    outline-offset: 2px;
+}
+
+.dev-portfolio-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dev-portfolio-kicker {
+    font-size: 0.56rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    opacity: 0.7;
+}
+
+.dev-portfolio-host {
+    font-size: 0.78rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dev-portfolio-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 0.85rem;
+    flex: 0 0 auto;
+    transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.dev-portfolio-link:hover .dev-portfolio-arrow {
+    background: rgba(11, 11, 12, 0.14);
+    transform: translate(2px, -2px);
+}
+
+/* White Dossier cards: crisp subtle surface for portfolio button */
+.dev-theme-burgundy-classic .dev-portfolio-link,
+.dev-theme-cream-editorial .dev-portfolio-link,
+.dev-theme-forest-noir .dev-portfolio-link {
+    background: rgba(17, 17, 19, 0.05);
+}
+.dev-theme-burgundy-classic .dev-portfolio-link:hover,
+.dev-theme-cream-editorial .dev-portfolio-link:hover,
+.dev-theme-forest-noir .dev-portfolio-link:hover {
+    background: #111113;
+    border-color: #111113;
+    color: #f7f6f2;
+}
+.dev-theme-burgundy-classic .dev-portfolio-arrow,
+.dev-theme-cream-editorial .dev-portfolio-arrow,
+.dev-theme-forest-noir .dev-portfolio-arrow {
+    background: rgba(17, 17, 19, 0.08);
+}
+.dev-theme-burgundy-classic .dev-portfolio-link:hover .dev-portfolio-arrow,
+.dev-theme-cream-editorial .dev-portfolio-link:hover .dev-portfolio-arrow,
+.dev-theme-forest-noir .dev-portfolio-link:hover .dev-portfolio-arrow {
+    background: var(--dev-lime);
+    color: #111113;
+}
+
+/* ─── 8. Six Visually Distinct Two-Tone Editorial Spreads ─── */
+/* 01: Red Poster + White Dossier */
+.dev-theme-burgundy-classic {
+    --poster-tilt: -2.2deg;
+    --dossier-tilt: 1.8deg;
+}
+.dev-theme-burgundy-classic .dev-poster-card {
+    --poster-bg: #8b171b;
+    --poster-ink: #faf3ee;
+    --poster-outline: rgba(250, 243, 238, 0.82);
+    --poster-muted: rgba(250, 243, 238, 0.76);
+    --poster-border: rgba(250, 243, 238, 0.18);
+}
+.dev-theme-burgundy-classic .dev-dossier-card {
+    --dossier-bg: #f7f6f2;
+    --dossier-ink: #141213;
+    --dossier-soft: #3a2b2c;
+    --dossier-muted: #6e4548;
+    --dossier-hairline: rgba(139, 23, 27, 0.18);
+}
+.dev-theme-burgundy-classic .dev-mini-stamp {
+    background: #8b171b;
+    border-color: #8b171b;
+}
+.dev-theme-burgundy-classic .dev-mini-stamp-sub {
+    color: rgba(250, 243, 238, 0.82);
+}
+
+/* 02: White Poster + Blue Dossier */
+.dev-theme-oxblood-split {
+    --poster-tilt: 1.7deg;
+    --dossier-tilt: -1.6deg;
+}
+.dev-theme-oxblood-split .dev-poster-card {
+    --poster-bg: #f7f6f2;
+    --poster-ink: #163f86;
+    --poster-outline: rgba(22, 63, 134, 0.76);
+    --poster-muted: rgba(22, 63, 134, 0.68);
+    --poster-border: rgba(22, 63, 134, 0.18);
+}
+.dev-theme-oxblood-split .dev-poster-signature { text-shadow: none; }
+.dev-theme-oxblood-split .dev-status-pill { background: rgba(22, 63, 134, 0.08); color: #163f86; }
+.dev-theme-oxblood-split .dev-status-dot { background: #163f86; }
+.dev-theme-oxblood-split .dev-portrait-plate { border-color: #163f86; }
+.dev-theme-oxblood-split .dev-dossier-card {
+    --dossier-bg: #163f86;
+    --dossier-ink: #f4f7fb;
+    --dossier-soft: rgba(244, 247, 251, 0.88);
+    --dossier-muted: rgba(244, 247, 251, 0.68);
+    --dossier-hairline: rgba(244, 247, 251, 0.22);
+}
+
+/* 03: Green Poster + White Dossier */
+.dev-theme-cream-editorial {
+    --poster-tilt: -1.8deg;
+    --dossier-tilt: 2deg;
+}
+.dev-theme-cream-editorial .dev-poster-card {
+    --poster-bg: #13503c;
+    --poster-ink: #f3f7f4;
+    --poster-outline: rgba(243, 247, 244, 0.82);
+    --poster-muted: rgba(243, 247, 244, 0.76);
+    --poster-border: rgba(243, 247, 244, 0.18);
+}
+.dev-theme-cream-editorial .dev-dossier-card {
+    --dossier-bg: #f7f6f2;
+    --dossier-ink: #111c17;
+    --dossier-soft: #2c4037;
+    --dossier-muted: #4e6b5e;
+    --dossier-hairline: rgba(19, 80, 60, 0.18);
+}
+.dev-theme-cream-editorial .dev-mini-stamp {
+    background: #13503c;
+    border-color: #13503c;
+}
+.dev-theme-cream-editorial .dev-mini-stamp-sub {
+    color: rgba(243, 247, 244, 0.82);
+}
+
+/* 04: White Poster + Violet Dossier */
+.dev-theme-crimson-ink {
+    --poster-tilt: 2deg;
+    --dossier-tilt: -1.5deg;
+}
+.dev-theme-crimson-ink .dev-poster-card {
+    --poster-bg: #f7f6f2;
+    --poster-ink: #4e2380;
+    --poster-outline: rgba(78, 35, 128, 0.76);
+    --poster-muted: rgba(78, 35, 128, 0.68);
+    --poster-border: rgba(78, 35, 128, 0.18);
+}
+.dev-theme-crimson-ink .dev-poster-signature { text-shadow: none; }
+.dev-theme-crimson-ink .dev-status-pill { background: rgba(78, 35, 128, 0.08); color: #4e2380; }
+.dev-theme-crimson-ink .dev-status-dot { background: #4e2380; }
+.dev-theme-crimson-ink .dev-portrait-plate { border-color: #4e2380; }
+.dev-theme-crimson-ink .dev-dossier-card {
+    --dossier-bg: #4e2380;
+    --dossier-ink: #f6f3fa;
+    --dossier-soft: rgba(246, 243, 250, 0.88);
+    --dossier-muted: rgba(246, 243, 250, 0.68);
+    --dossier-hairline: rgba(246, 243, 250, 0.22);
+}
+
+/* 05: Brown Poster + White Dossier */
+.dev-theme-forest-noir {
+    --poster-tilt: -1.6deg;
+    --dossier-tilt: 1.7deg;
+}
+.dev-theme-forest-noir .dev-poster-card {
+    --poster-bg: #5e3522;
+    --poster-ink: #f7f1eb;
+    --poster-outline: rgba(247, 241, 235, 0.82);
+    --poster-muted: rgba(247, 241, 235, 0.76);
+    --poster-border: rgba(247, 241, 235, 0.18);
+}
+.dev-theme-forest-noir .dev-dossier-card {
+    --dossier-bg: #f7f6f2;
+    --dossier-ink: #1c1410;
+    --dossier-soft: #423128;
+    --dossier-muted: #735648;
+    --dossier-hairline: rgba(94, 53, 34, 0.18);
+}
+.dev-theme-forest-noir .dev-mini-stamp {
+    background: #5e3522;
+    border-color: #5e3522;
+}
+.dev-theme-forest-noir .dev-mini-stamp-sub {
+    color: rgba(247, 241, 235, 0.82);
+}
+
+/* 06: White Poster + Charcoal Dossier */
+.dev-theme-crimson-cream {
+    --poster-tilt: 1.5deg;
+    --dossier-tilt: -2deg;
+}
+.dev-theme-crimson-cream .dev-poster-card {
+    --poster-bg: #f7f6f2;
+    --poster-ink: #111113;
+    --poster-outline: rgba(17, 17, 19, 0.74);
+    --poster-muted: rgba(17, 17, 19, 0.64);
+    --poster-border: rgba(17, 17, 19, 0.18);
+}
+.dev-theme-crimson-cream .dev-poster-signature { text-shadow: none; }
+.dev-theme-crimson-cream .dev-status-pill { background: rgba(17, 17, 19, 0.08); color: #111113; }
+.dev-theme-crimson-cream .dev-status-dot { background: #111113; }
+.dev-theme-crimson-cream .dev-portrait-plate { border-color: #111113; }
+.dev-theme-crimson-cream .dev-dossier-card {
+    --dossier-bg: #1c1c21;
+    --dossier-ink: #f3f1ec;
+    --dossier-soft: rgba(243, 241, 236, 0.86);
+    --dossier-muted: rgba(243, 241, 236, 0.62);
+    --dossier-hairline: rgba(243, 241, 236, 0.18);
+}
+
+/* ─── 9. Bottom Navigation Controls ───────────────────────── */
+.dev-controls-bar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem clamp(1.25rem, 3.2vw, 2.75rem) 1rem;
+    flex: 0 0 auto;
+}
+
+.dev-controls-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.dev-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 40px;
+    padding: 0.45rem 0.95rem;
+    background: rgba(244, 237, 226, 0.06);
+    color: var(--dev-cream);
+    border: 1px solid var(--dev-hairline);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.15s ease;
+}
+
+.dev-nav-btn:hover {
+    background: var(--dev-lime);
+    border-color: var(--dev-lime);
+    color: var(--dev-ink);
+}
+
+.dev-nav-btn:active {
+    transform: scale(0.97);
+}
+
+.dev-nav-btn:focus-visible {
+    outline: 2px solid var(--dev-lime);
+    outline-offset: 2px;
+}
+
+.dev-index-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem;
+    border: 1px solid var(--dev-hairline);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.dev-index-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    min-height: 34px;
+    padding: 0.3rem 0.65rem;
+    background: transparent;
+    color: var(--dev-cream-muted);
+    border: 0;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.dev-index-pill:hover {
+    color: var(--dev-cream);
+    background: rgba(244, 237, 226, 0.08);
+}
+
+.dev-index-pill.is-active {
+    background: var(--dev-lime);
+    color: var(--dev-ink);
+}
+
+.dev-index-pill:focus-visible {
+    outline: 2px solid var(--dev-lime);
+    outline-offset: 2px;
+}
+
+.dev-pill-name {
+    display: none;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.dev-index-pill.is-active .dev-pill-name {
+    display: inline;
+}
+
+.dev-gesture-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.dev-hint-pill {
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    background: var(--dev-ink);
+    border: 1px solid var(--dev-hairline);
+    color: var(--dev-cream-soft);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+}
+
+.dev-hint-kbd {
+    padding: 0.25rem 0.5rem;
+    border-radius: 5px;
+    border: 1px solid var(--dev-hairline);
+    color: var(--dev-cream-muted);
+    font-size: 0.66rem;
+    font-weight: 700;
+}
+
+/* ─── 10. Angled Caution-Tape Marquee Strip (White + Red) ──── */
+.dev-marquee-strip {
+    position: relative;
+    z-index: 4;
+    flex: 0 0 auto;
+    width: 106%;
+    margin-left: -3%;
+    margin-bottom: -4px;
+    padding: 0.62rem 0;
+    background: #ffffff;
+    border-top: 3px solid #8b171b;
+    border-bottom: 3px solid #8b171b;
+    box-shadow:
+        inset 0 2px 0 #ffffff,
+        inset 0 4px 0 #8b171b,
+        inset 0 -2px 0 #ffffff,
+        inset 0 -4px 0 #8b171b,
+        0 8px 22px rgba(0, 0, 0, 0.5);
+    transform: rotate(-1.3deg);
+    overflow: hidden;
+}
+
+.dev-marquee-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.35rem;
+    white-space: nowrap;
+    font-family: var(--dev-font-display);
+    font-size: 1.05rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #8b171b;
+    animation: devMarquee 26s linear infinite;
+}
+
+.dev-marquee-strip:hover .dev-marquee-track {
+    animation-play-state: paused;
+}
+
+.dev-marquee-dot {
+    display: inline-block;
+    width: 16px;
+    height: 11px;
+    font-size: 0;
+    background: repeating-linear-gradient(
+        -55deg,
+        #8b171b 0 3px,
+        transparent 3px 6px
+    );
+    vertical-align: middle;
+}
+
+@keyframes devMarquee {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+}
+
+/* ─── 11. Responsive Breakpoints (Tablet & Mobile) ────────── */
+@media (max-width: 1080px) {
+    .dev-stage {
+        overflow-y: auto;
+        align-items: flex-start;
+    }
+
+    .dev-slide-grid {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+        padding-bottom: 1.5rem;
+    }
+
+    .dev-intro-col {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 1.15rem;
+        align-items: center;
+        padding-right: 0;
+    }
+
+    .dev-big-index {
+        grid-row: 1 / 3;
+        margin-bottom: 0;
+        font-size: 3.6rem;
+    }
+
+    .dev-eyebrow-row {
+        margin-bottom: 0.25rem;
+    }
+
+    .dev-intro-headline {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 0.65rem;
+        margin-bottom: 0;
+    }
+
+    .dev-intro-hi {
+        font-size: 2.35rem;
+    }
+
+    .dev-intro-script {
+        font-size: 2.15rem;
+        margin: 0;
+    }
+
+    .dev-intro-tagline {
+        grid-column: 1 / -1;
+        margin: 0.55rem 0 0;
+        max-width: 56ch;
+    }
+
+    .dev-intro-tags {
+        display: none;
+    }
+
+    .dev-spread-col {
+        padding: 0.5rem 0;
+    }
+
+    .dev-gesture-hint {
+        display: none;
+    }
+}
+
+@media (max-width: 720px) {
+    .dev-folio-bar {
+        padding: 0.85rem 1rem;
+    }
+
+    .dev-folio-project,
+    .dev-folio-sep {
+        display: none;
+    }
+
+    .dev-stage {
+        padding: 0.75rem 1rem 1.25rem;
+    }
+
+    .dev-spread-col {
+        grid-template-columns: 1fr;
+        gap: 1.1rem;
+    }
+
+    .dev-poster-card {
+        min-height: 330px;
+        transform: rotate(-1deg);
+    }
+
+    .dev-dossier-card {
+        min-height: auto;
+        transform: rotate(0.8deg);
+    }
+
+    .dev-poster-word {
+        font-size: 3.15rem;
+    }
+
+    .dev-portrait-slot {
+        width: 104px;
+        height: 134px;
+        bottom: 10px;
+    }
+
+    .dev-portrait-slot.has-photo {
+        right: -6px;
+        bottom: -2px;
+        width: 175px;
+        height: 215px;
+    }
+
+    .dev-controls-bar {
+        padding: 0.65rem 1rem 0.9rem;
+        justify-content: center;
+    }
+
+    .dev-controls-group {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .dev-nav-btn span {
+        display: none;
+    }
+
+    .dev-nav-btn {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+        padding: 0.45rem;
+    }
+
+    .dev-index-pill {
+        min-width: 34px;
+        min-height: 36px;
+        padding: 0.25rem 0.48rem;
+    }
+
+    .dev-index-pill.is-active .dev-pill-name {
+        display: none;
+    }
+
+    .dev-marquee-strip {
+        transform: none;
+        width: 100%;
+        margin-left: 0;
+        margin-bottom: 0;
+    }
+}
+
+@media (max-width: 400px) {
+    .dev-spec-row {
+        grid-template-columns: 68px minmax(0, 1fr);
+    }
+    .dev-poster-foot {
+        max-width: 58%;
+    }
+}
+
+/* ─── 12. Reduced Motion Compliance (WCAG 2.2) ────────────── */
+@media (prefers-reduced-motion: reduce) {
+    .dev-showcase-overlay,
+    .dev-showcase-shell,
+    .dev-slide,
+    .dev-poster-card,
+    .dev-dossier-card,
+    .dev-bg-watermark,
+    .auth-devs-trigger,
+    .auth-devs-swatch {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    .dev-marquee-track {
+        animation: none !important;
+    }
+}

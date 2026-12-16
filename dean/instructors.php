@@ -4,10 +4,11 @@
  */
 
 require_once __DIR__ . '/../includes/permissions.php';
-require_role(['dean']);
+require_admin_permission('view_instructors');
 $pdo = db_connect();
-$form_mode = isset($_GET['add']) ? 'add' : '';
-$edit_id = (int)($_GET['edit'] ?? 0);
+$can_manage_instructors = has_admin_permission('manage_instructors', $pdo);
+$form_mode = ($can_manage_instructors && isset($_GET['add'])) ? 'add' : '';
+$edit_id = $can_manage_instructors ? (int)($_GET['edit'] ?? 0) : 0;
 $form_data = [];
 $form_error = '';
 
@@ -16,6 +17,7 @@ if ($edit_id > 0) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_admin_permission('manage_instructors', $pdo);
     verify_csrf();
     $action_value = $_POST['action'] ?? '';
     $action = is_scalar($action_value) ? (string)$action_value : '';
@@ -279,7 +281,7 @@ require_once __DIR__ . '/../includes/header.php';
         <span class="badge bg-secondary px-3 py-2">
             Total Faculty: <strong class="text-dark ms-1"><?php echo count($instructors); ?></strong>
         </span>
-        <?php if ($form_mode === ''): ?>
+        <?php if ($can_manage_instructors && $form_mode === ''): ?>
             <button type="button" class="btn btn-forest" data-modal-open="#instructorAccountModal">
                 <i class="bi bi-person-plus" aria-hidden="true"></i> Add Account
             </button>
@@ -287,6 +289,7 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
+<?php if ($can_manage_instructors): ?>
 <div class="modal<?php echo $form_mode !== '' ? ' show' : ''; ?>" id="instructorAccountModal" role="dialog" aria-modal="true" aria-labelledby="instructorAccountModalTitle" data-modal-open-on-load="<?php echo $form_mode !== '' ? 'true' : 'false'; ?>">
     <div class="modal-dialog instructor-account-modal">
         <form method="POST" action="instructors.php<?php echo $form_mode === 'edit' ? '?edit=' . $edit_id : ($form_mode === 'add' ? '?add=1' : ''); ?>" class="account-form">
@@ -363,6 +366,7 @@ require_once __DIR__ . '/../includes/header.php';
         </form>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Filter and Search Card -->
 <div class="card mb-4">
@@ -399,7 +403,22 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <!-- Faculty Table (Clean Light Data Table) -->
-<div class="card">
+<div class="card" id="deanInstructorsCard">
+    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="h6 mb-0 fw-bold"><i class="bi bi-person-badge text-success me-1"></i>Faculty Directory</h2>
+            <span class="badge bg-secondary" data-count-for="deanInstructorsTable"><?php echo count($instructors); ?> shown</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="max-width: 220px;">
+                <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control border-start-0 ps-0" placeholder="Quick filter..." data-table-search="deanInstructorsTable">
+            </div>
+            <button type="button" class="btn btn-subtle btn-sm" data-fullscreen-target="#deanInstructorsCard" data-fullscreen-mode="viewport" aria-expanded="false" title="View faculty directory in full screen">
+                <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>Full Screen
+            </button>
+        </div>
+    </div>
     <div class="table-responsive table-responsive-sticky" style="max-height: 700px;">
         <table class="table table-hover align-middle mb-0" id="deanInstructorsTable">
             <thead>
@@ -466,17 +485,19 @@ require_once __DIR__ . '/../includes/header.php';
                                     <a href="instructor-records.php?instructor_id=<?php echo (int)$inst['instructor_id']; ?>" class="btn btn-subtle btn-sm" aria-label="View records for <?php echo e($inst['first_name'] . ' ' . $inst['last_name']); ?>">
                                         <i class="bi bi-journal-text" aria-hidden="true"></i> Records
                                     </a>
-                                    <a href="instructors.php?edit=<?php echo (int)$inst['instructor_id']; ?>#instructorAccountModal" class="btn btn-subtle btn-sm" aria-label="Manage <?php echo e($inst['first_name'] . ' ' . $inst['last_name']); ?> account">
-                                        <i class="bi bi-pencil-square" aria-hidden="true"></i> Manage
-                                    </a>
-                                    <form method="POST" action="instructors.php" onsubmit="return confirm('<?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?> this professor account?');">
-                                        <?php echo csrf_field(); ?>
-                                        <input type="hidden" name="action" value="toggle_status">
-                                        <input type="hidden" name="instructor_id" value="<?php echo (int)$inst['instructor_id']; ?>">
-                                        <button type="submit" class="btn btn-subtle btn-sm <?php echo $inst['account_status'] === 'active' ? 'text-danger' : 'text-success'; ?>">
-                                            <?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?>
-                                        </button>
-                                    </form>
+                                    <?php if ($can_manage_instructors): ?>
+                                        <a href="instructors.php?edit=<?php echo (int)$inst['instructor_id']; ?>#instructorAccountModal" class="btn btn-subtle btn-sm" aria-label="Manage <?php echo e($inst['first_name'] . ' ' . $inst['last_name']); ?> account">
+                                            <i class="bi bi-pencil-square" aria-hidden="true"></i> Manage
+                                        </a>
+                                        <form method="POST" action="instructors.php" onsubmit="return confirm('<?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?> this professor account?');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="toggle_status">
+                                            <input type="hidden" name="instructor_id" value="<?php echo (int)$inst['instructor_id']; ?>">
+                                            <button type="submit" class="btn btn-subtle btn-sm <?php echo $inst['account_status'] === 'active' ? 'text-danger' : 'text-success'; ?>">
+                                                <?php echo $inst['account_status'] === 'active' ? 'Deactivate' : 'Activate'; ?>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

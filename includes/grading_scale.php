@@ -19,7 +19,7 @@ function college_grade_scale(): array {
 
 function college_grade_from_percentage(?float $percentage, ?string $status): string {
     if ($percentage === null || $status === null || $status === 'Pending') {
-        return 'INC';
+        return 'N/A';
     }
 
     if ($status === 'Fail') {

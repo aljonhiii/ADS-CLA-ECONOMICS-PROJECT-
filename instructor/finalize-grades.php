@@ -120,6 +120,7 @@ $pending_count = 0;
 foreach ($students as $st) {
     $sc_id = $st['student_class_id'];
     $all_present = true;
+    $has_any_score = false;
     $computed_total = 0.0;
     $comp_details = [];
 
@@ -129,6 +130,7 @@ foreach ($students as $st) {
         $weight = (float)$comp['weight_percentage'];
 
         if (isset($scores[$sc_id][$cid])) {
+            $has_any_score = true;
             $sc = $scores[$sc_id][$cid];
             $contribution = ($max > 0) ? ($sc / $max) * $weight : 0;
             $computed_total += $contribution;
@@ -164,6 +166,7 @@ foreach ($students as $st) {
         'computed_grade' => $computed_total,
         'computed_status' => $computed_status,
         'all_present' => $all_present,
+        'has_any_score' => $has_any_score,
         'comp_details' => $comp_details
     ];
 }
@@ -251,9 +254,23 @@ if ($is_finalizing) {
         );
         $recipient_ids = grade_notification_recipients($pdo, (int)$user['user_id']);
 
+        $finalized_pass = 0;
+        $finalized_fail = 0;
+        $finalized_pending = 0;
+
         foreach ($calculations as $sc_id => $calc) {
-            $final_val = $calc['all_present'] ? $calc['computed_grade'] : null;
-            $status_val = $calc['computed_status'];
+            $student = $calc['student'];
+            if ($student['saved_final_grade'] !== null) {
+                $final_val = round((float)$student['saved_final_grade'], 2);
+                $status_val = ($final_val >= $threshold) ? 'Pass' : 'Fail';
+            } else {
+                $final_val = $calc['all_present'] ? $calc['computed_grade'] : null;
+                $status_val = $calc['computed_status'];
+            }
+
+            if ($status_val === 'Pass') $finalized_pass++;
+            elseif ($status_val === 'Fail') $finalized_fail++;
+            else $finalized_pending++;
 
             $stmt_upsert->execute([
                 $sc_id,
@@ -263,7 +280,6 @@ if ($is_finalizing) {
             ]);
             $finalized_records++;
 
-            $student = $calc['student'];
             $student_name = trim($student['first_name'] . ' ' . $student['last_name']);
             $grade_summary = $final_val === null
                 ? 'Pending'
@@ -283,7 +299,7 @@ if ($is_finalizing) {
         $log_stmt->execute([
             $user['user_id'],
             'FINALIZE_GRADES',
-            "Finalized grades for class #{$class_id} ({$current_class['subject_code']}): {$finalized_records} students processed ({$pass_count} Passed, {$fail_count} Failed, {$pending_count} Pending). Threshold: {$threshold}%"
+            "Finalized grades for class #{$class_id} ({$current_class['subject_code']}): {$finalized_records} students processed ({$finalized_pass} Passed, {$finalized_fail} Failed, {$finalized_pending} Pending). Threshold: {$threshold}%"
         ]);
 
         $pdo->commit();
@@ -355,7 +371,7 @@ require_once __DIR__ . '/../includes/header.php';
     <?php if ($is_locked): ?>
         <div class="alert alert-warning border-0 d-flex align-items-center gap-2 mb-4" role="status">
             <i class="bi bi-lock-fill fs-5" aria-hidden="true"></i>
-            <div><strong>Grades are locked.</strong> Unlocking returns saved final grades to INC/Pending. Component scores are preserved and must be finalized again after edits.</div>
+            <div><strong>Grades are locked.</strong> Unlocking returns saved final grades to Pending. Component scores are preserved and must be finalized again after edits.</div>
         </div>
     <?php endif; ?>
 
@@ -475,9 +491,9 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div class="text-muted small">(<?php echo number_format($comp['weight_percentage'], 0); ?>%)</div>
                             </th>
                         <?php endforeach; ?>
-                        <th class="text-center">College Grade</th>
+                        <th class="text-center">System Calculated</th>
                         <th class="text-center">Calculated Status</th>
-                        <th class="text-center">Saved Status</th>
+                        <th class="text-center">Actual / Saved Grade</th>
                         <th>Last Finalized</th>
                     </tr>
                 </thead>
@@ -518,11 +534,18 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                 <?php endforeach; ?>
                                 <td class="text-center">
-                                    <?php $computed_college_grade = college_grade_from_percentage($calc['all_present'] ? (float)$calc['computed_grade'] : null, $calc['computed_status']); ?>
-                                    <span class="fw-bold <?php echo $calc['computed_status'] === 'Fail' ? 'text-danger' : ($calc['computed_status'] === 'Pending' ? 'text-warning' : 'text-success'); ?>">
+                                    <?php
+                                        $computed_college_grade = college_grade_from_percentage($calc['all_present'] ? (float)$calc['computed_grade'] : null, $calc['computed_status']);
+                                        $computed_cls = ($computed_college_grade === 'N/A')
+                                            ? 'text-muted'
+                                            : ($calc['computed_status'] === 'Fail' ? 'text-danger' : 'text-success');
+                                    ?>
+                                    <span class="fw-bold <?php echo $computed_cls; ?>">
                                         <?php echo e($computed_college_grade); ?>
                                     </span>
-                                    <small class="d-block text-muted"><?php echo number_format((float)$calc['computed_grade'], 2); ?>%</small>
+                                    <?php if ($calc['has_any_score']): ?>
+                                        <small class="d-block text-muted"><?php echo number_format((float)$calc['computed_grade'], 2); ?>%</small>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="text-center">
                                     <?php if ($calc['computed_status'] === 'Pass'): ?>
@@ -543,13 +566,13 @@ require_once __DIR__ . '/../includes/header.php';
                                             );
                                         ?>
                                         <span class="badge <?php echo $s_cls; ?>">
-                                            <?php echo e($st['saved_status']); ?> · <?php echo e($saved_college_grade); ?>
+                                            <?php echo e($st['saved_status']); ?><?php echo $saved_college_grade !== 'N/A' ? ' · ' . e($saved_college_grade) : ''; ?>
                                         </span>
                                         <?php if ($st['saved_final_grade'] !== null): ?>
-                                            <small class="d-block text-muted"><?php echo number_format((float)$st['saved_final_grade'], 1); ?>%</small>
+                                            <small class="d-block text-muted"><?php echo number_format((float)$st['saved_final_grade'], 2); ?>%</small>
                                         <?php endif; ?>
                                     <?php else: ?>
-                                        <span class="text-muted small">Not saved</span>
+                                        <span class="text-muted small">N/A</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="small text-muted">
@@ -598,7 +621,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                     <div class="modal-body">
                         <?php if ($is_locked): ?>
-                            <p class="mb-0">Saved final grades will be cleared to <strong>INC/Pending</strong>. Component scores will remain unchanged, and the class must be finalized again after any edits.</p>
+                            <p class="mb-0">Saved final grades will be cleared to <strong>Pending</strong>. Component scores will remain unchanged, and the class must be finalized again after any edits.</p>
                         <?php else: ?>
                             <p class="mb-0">This saves the current final-grade results and locks score editing for this class. You can unlock the class later to make corrections.</p>
                         <?php endif; ?>

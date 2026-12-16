@@ -45,7 +45,7 @@ $logo_file = __DIR__ . '/../assets/css/images/1.jpg';
 $has_logo  = is_file($logo_file);
 
 $role_badge = match($role) {
-    'dean'       => 'Dean',
+    'dean'       => (get_admin_access_profile()['title'] ?: 'Dean'),
     'instructor' => 'Instructor',
     default      => ucfirst($role)
 };
@@ -65,9 +65,20 @@ $role_badge = match($role) {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
     <!-- Plain CSS master stylesheet (tokens, base, layout, components, auth, utilities) -->
-    <link href="<?php echo APP_BASE; ?>/assets/css/style.css" rel="stylesheet">
+    <link href="<?php echo APP_BASE; ?>/assets/css/style.css?v=20261217-intro-fade" rel="stylesheet">
 </head>
-<body>
+<?php
+$tour_dashboard_url = '';
+if ($role === 'instructor') {
+    $tour_dashboard_url = APP_BASE . '/instructor/dashboard.php';
+} elseif ($role === 'dean' && has_admin_permission('view_dashboard')) {
+    $tour_dashboard_url = APP_BASE . '/dean/dashboard.php';
+}
+?>
+<body data-tour-role="<?php echo e($role); ?>"
+      data-tour-user-id="<?php echo (int)($user['user_id'] ?? 0); ?>"
+      data-tour-page="<?php echo e(basename($_SERVER['PHP_SELF'])); ?>"
+      data-tour-dashboard-url="<?php echo e($tour_dashboard_url); ?>">
 
 <!-- Top Navigation Bar -->
 <header class="topbar">
@@ -87,7 +98,7 @@ $role_badge = match($role) {
         </span>
     </a>
 
-    <div class="topbar-right ms-auto">
+    <div class="topbar-right ms-auto" data-tour-id="topbar-actions">
         <?php if (in_array($role, ['dean', 'instructor'], true)): ?>
             <div class="dropdown">
                 <button type="button" class="icon-btn notification-toggle" data-dropdown aria-haspopup="true" aria-expanded="false" aria-controls="notificationMenu" aria-label="Notifications<?php echo $unread_notification_count ? ', ' . $unread_notification_count . ' unread' : ''; ?>">
@@ -147,6 +158,14 @@ $role_badge = match($role) {
                     <div class="small fw-bold text-dark"><?php echo e($display_name); ?></div>
                     <div class="text-muted small">@<?php echo e($user['username'] ?? ''); ?> &bull; <?php echo e($role_badge); ?></div>
                 </li>
+                <?php if (in_array($role, ['dean', 'instructor'], true)): ?>
+                <li>
+                    <button type="button" class="dropdown-item py-2 d-flex align-items-center w-100 border-0 bg-transparent text-start" data-tour-trigger="true">
+                        <i class="bi bi-compass me-2 text-success" aria-hidden="true"></i>Quick Tour
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider my-1"></li>
+                <?php endif; ?>
                 <li>
                     <a class="dropdown-item py-2 text-danger d-flex align-items-center" href="<?php echo APP_BASE; ?>/auth/logout.php">
                         <i class="bi bi-box-arrow-right me-2"></i>Sign Out

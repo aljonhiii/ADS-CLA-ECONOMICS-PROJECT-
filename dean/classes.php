@@ -8,7 +8,7 @@
 
 $page_title = 'Class Offerings';
 require_once __DIR__ . '/../includes/permissions.php';
-require_role(['dean']);
+require_admin_permission('view_classes');
 require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
@@ -22,15 +22,12 @@ $available_years = $year_stmt->fetchAll(PDO::FETCH_COLUMN);
 $query = 'SELECT c.class_id, c.school_year, c.school_semester, c.passing_threshold,
                  s.subject_code, s.subject_name,
                  i.first_name, i.last_name, i.department,
-                 COUNT(DISTINCT sc.student_id) AS student_count,
-                 COUNT(DISTINCT cs.session_id) AS session_count,
-                 COALESCE(SUM(gc.weight_percentage), 0) AS total_weight
+                 (SELECT COUNT(*) FROM student_classes sc WHERE sc.class_id = c.class_id) AS student_count,
+                 (SELECT COUNT(*) FROM class_sessions cs WHERE cs.class_id = c.class_id) AS session_count,
+                 (SELECT COALESCE(SUM(gc.weight_percentage), 0) FROM grading_components gc WHERE gc.class_id = c.class_id) AS total_weight
           FROM classes c
           JOIN subjects s ON c.subject_id = s.subject_id
           JOIN instructors i ON c.instructor_id = i.instructor_id
-          LEFT JOIN student_classes sc ON c.class_id = sc.class_id
-          LEFT JOIN class_sessions cs ON c.class_id = cs.class_id
-          LEFT JOIN grading_components gc ON c.class_id = gc.class_id
           WHERE 1=1';
 
 $params = [];
@@ -45,7 +42,7 @@ if ($sem_filter !== '') {
     $params[] = $sem_filter;
 }
 
-$query .= ' GROUP BY c.class_id ORDER BY c.school_year DESC, c.school_semester ASC, s.subject_code ASC';
+$query .= ' ORDER BY c.school_year DESC, c.school_semester ASC, s.subject_code ASC';
 
 $stmt = $pdo->prepare($query);
 $stmt->execute($params);
@@ -180,12 +177,19 @@ $classes = $stmt->fetchAll();
                             </td>
                             <td class="text-center">
                                 <div class="btn-group btn-group-sm">
-                                    <a href="attendance.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-subtle btn-sm" title="View Attendance Audit">
-                                        <i class="bi bi-calendar-check text-success"></i>
-                                    </a>
-                                    <a href="grades.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-subtle btn-sm" title="View Grades Audit">
-                                        <i class="bi bi-award text-dark"></i>
-                                    </a>
+                                    <?php if (has_admin_permission('view_attendance')): ?>
+                                        <a href="attendance.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-subtle btn-sm" title="View Attendance Audit">
+                                            <i class="bi bi-calendar-check text-success"></i>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if (has_admin_permission('view_grades')): ?>
+                                        <a href="grades.php?class_id=<?php echo $cls['class_id']; ?>" class="btn btn-subtle btn-sm" title="View Grades Audit">
+                                            <i class="bi bi-award text-dark"></i>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if (!has_admin_permission('view_attendance') && !has_admin_permission('view_grades')): ?>
+                                        <span class="text-muted small">&mdash;</span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

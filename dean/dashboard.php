@@ -9,7 +9,7 @@
 
 $page_title = 'Admin Dashboard';
 require_once __DIR__ . '/../includes/permissions.php';
-require_role(['dean']);
+require_admin_permission('view_dashboard');
 require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
@@ -55,7 +55,7 @@ $recent_classes = $stmt->fetchAll();
 ?>
 
 <!-- Page Header (Donezo Style) -->
-<div class="page-header-row">
+<div class="page-header-row" data-tour-id="dean-header">
     <div>
         <h1 class="page-title">
             <i class="bi bi-speedometer2 text-success me-1"></i>Executive Dashboard
@@ -73,7 +73,7 @@ $recent_classes = $stmt->fetchAll();
 </div>
 
 <!-- Key Stat Cards (Donezo Style: 1 Hero Forest Card + 3 Clean White Cards) -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4" data-tour-id="dean-kpis">
     <!-- Hero Card: Total Students -->
     <div class="col-sm-6 col-xl-3">
         <a href="students.php" class="text-decoration-none d-block h-100">
@@ -136,7 +136,7 @@ $recent_classes = $stmt->fetchAll();
                 <div class="small text-muted"><?php echo $pending_count; ?> pending · <?php echo $missing_count; ?> missing</div>
                 <div class="stat-card-value text-dark"><?php echo $passing_rate === null ? 'N/A' : $passing_rate . '%'; ?></div>
                 <div class="stat-card-footer">
-                    <span class="<?php echo $passing_rate >= 75 ? 'trend-pill up' : 'trend-pill down'; ?>">
+                    <span class="<?php echo ($passing_rate !== null && $passing_rate >= 75) ? 'trend-pill up' : 'trend-pill down'; ?>">
                         <?php echo $passing_rate === null ? 'No finalized grades' : ($passing_rate >= 75 ? '↑ High' : '↓ Low'); ?>
                     </span>
                     <span><?php echo $passed_count; ?> Passed / <?php echo $failed_count; ?> Failed</span>
@@ -148,18 +148,19 @@ $recent_classes = $stmt->fetchAll();
 
 <div class="row g-4 mb-4">
     <!-- Grade Outcome Distribution -->
+    <?php
+        $total_outcomes = $passed_count + $failed_count + $pending_count;
+        $pass_pct = $total_outcomes > 0 ? round(($passed_count / $total_outcomes) * 100, 1) : 0;
+        $fail_pct = $total_outcomes > 0 ? round(($failed_count / $total_outcomes) * 100, 1) : 0;
+        $pend_pct = $total_outcomes > 0 ? round(($pending_count / $total_outcomes) * 100, 1) : 0;
+    ?>
     <div class="col-lg-7">
-        <div class="card h-100">
+        <div class="card h-100" data-tour-id="dean-distribution">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-bar-chart-fill me-2 text-success"></i>Grade Outcome Distribution</span>
-                <span class="badge bg-secondary"><?php echo number_format($total_finalized); ?> Total Records</span>
+                <span class="badge bg-secondary"><?php echo number_format($total_outcomes); ?> Total Records</span>
             </div>
             <div class="card-body d-flex flex-column justify-content-center">
-                <?php
-                    $pass_pct = $total_finalized > 0 ? round(($passed_count / $total_finalized) * 100, 1) : 0;
-                    $fail_pct = $total_finalized > 0 ? round(($failed_count / $total_finalized) * 100, 1) : 0;
-                    $pend_pct = $total_finalized > 0 ? round(($pending_count / $total_finalized) * 100, 1) : 0;
-                ?>
                 <div class="progress mb-3" style="height: 14px; border-radius: 9999px; background: var(--bg-subtle); overflow: hidden;">
                     <?php if ($pass_pct > 0): ?>
                         <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $pass_pct; ?>%" aria-valuenow="<?php echo $pass_pct; ?>" aria-valuemin="0" aria-valuemax="100" title="Passed: <?php echo $pass_pct; ?>%"></div>
@@ -197,27 +198,41 @@ $recent_classes = $stmt->fetchAll();
 
     <!-- Quick Oversight Actions -->
     <div class="col-lg-5">
-        <div class="card h-100">
+        <div class="card h-100" data-tour-id="dean-quick-oversight">
             <div class="card-header">
                 <span><i class="bi bi-lightning-charge-fill me-2 text-success"></i>Quick Oversight</span>
             </div>
             <div class="card-body d-grid gap-2">
+                <?php if (has_admin_permission('view_classes')): ?>
                 <a href="classes.php" class="btn btn-subtle justify-content-between">
                     <span><i class="bi bi-building me-2 text-success"></i>Manage Class Offerings</span>
                     <i class="bi bi-chevron-right small text-muted"></i>
                 </a>
+                <?php endif; ?>
+                <?php if (has_admin_permission('view_instructors')): ?>
                 <a href="instructors.php" class="btn btn-subtle justify-content-between">
                     <span><i class="bi bi-person-badge me-2 text-success"></i>Faculty &amp; Workload</span>
                     <i class="bi bi-chevron-right small text-muted"></i>
                 </a>
+                <?php endif; ?>
+                <?php if (has_admin_permission('view_attendance')): ?>
                 <a href="attendance.php" class="btn btn-subtle justify-content-between">
                     <span><i class="bi bi-calendar-check me-2 text-success"></i>Audit Attendance Logs</span>
                     <i class="bi bi-chevron-right small text-muted"></i>
                 </a>
+                <?php endif; ?>
+                <?php if (has_admin_permission('view_grades')): ?>
                 <a href="grades.php" class="btn btn-subtle justify-content-between">
                     <span><i class="bi bi-award me-2 text-success"></i>Gradebook Audit</span>
                     <i class="bi bi-chevron-right small text-muted"></i>
                 </a>
+                <?php endif; ?>
+                <?php if (has_admin_permission('manage_admins')): ?>
+                <a href="administrators.php" class="btn btn-subtle justify-content-between">
+                    <span><i class="bi bi-shield-lock me-2 text-success"></i>System Administrator &amp; RBAC</span>
+                    <i class="bi bi-chevron-right small text-muted"></i>
+                </a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -226,7 +241,7 @@ $recent_classes = $stmt->fetchAll();
 <div class="row g-4 mb-4">
     <!-- Active Classes Summary Table (Clean Light Table) -->
     <div class="col-12">
-        <div class="card">
+        <div class="card" data-tour-id="dean-recent-classes">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-building me-2 text-success"></i>Active Class Offerings</span>
                 <a href="classes.php" class="btn btn-sm btn-subtle">View All</a>

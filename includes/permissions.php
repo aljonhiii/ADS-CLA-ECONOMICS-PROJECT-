@@ -109,6 +109,186 @@ function get_current_instructor(PDO $pdo): ?array {
     return $stmt->fetch() ?: null;
 }
 
+// ─── Admin RBAC (Role-Based Access Control) ───────────────────
+
+/**
+ * Return the static per-request cache reference for admin RBAC lookups.
+ */
+function &_admin_rbac_cache(): array {
+    static $cache = [];
+    return $cache;
+}
+
+/**
+ * Clear the in-request admin RBAC cache (e.g. after updating permissions).
+ */
+function clear_admin_access_cache(?int $user_id = null): void {
+    $cache = &_admin_rbac_cache();
+    if ($user_id === null) {
+        $cache = [];
+    } else {
+        unset($cache[$user_id]);
+    }
+}
+
+/**
+ * Fetch the normalized RBAC profile and granted permission keys for a Dean/Admin user.
+ * Always reads live from database (cached once per request) so revocations take effect immediately.
+ */
+function get_admin_access_profile(?PDO $pdo = null, ?int $user_id = null): array {
+    $user = current_user();
+    if ($user_id === null) {
+        if (!$user || $user['role'] !== 'dean') {
+            return ['is_full_access' => false, 'permissions' => [], 'full_name' => '', 'title' => ''];
+        }
+        $user_id = (int)$user['user_id'];
+    }
+
+    $cache = &_admin_rbac_cache();
+    if (isset($cache[$user_id])) {
+        return $cache[$user_id];
+    }
+
+    $pdo = $pdo ?: db_connect();
+    try {
+        $stmt = $pdo->prepare('SELECT full_name, title, is_full_access FROM admin_profiles WHERE user_id = ?');
+        $stmt->execute([$user_id]);
+        $profile = $stmt->fetch();
+
+        if (!$profile) {
+            // Backward compatibility: legacy dean user with no admin_profiles row defaults to full access
+            $u_stmt = $pdo->prepare('SELECT username, role FROM users WHERE user_id = ?');
+            $u_stmt->execute([$user_id]);
+            $u_row = $u_stmt->fetch();
+            if ($u_row && $u_row['role'] === 'dean') {
+                $all_keys = $pdo->query('SELECT permission_key FROM admin_permissions ORDER BY permission_id ASC')->fetchAll(PDO::FETCH_COLUMN);
+                $cache[$user_id] = [
+                    'is_full_access' => true,
+                    'permissions'    => $all_keys,
+                    'full_name'      => $u_row['username'],
+                    'title'          => 'System Administrator',
+                ];
+                return $cache[$user_id];
+            }
+            $cache[$user_id] = ['is_full_access' => false, 'permissions' => [], 'full_name' => '', 'title' => ''];
+            return $cache[$user_id];
+        }
+
+        if ((int)$profile['is_full_access'] === 1) {
+            $all_keys = $pdo->query('SELECT permission_key FROM admin_permissions ORDER BY permission_id ASC')->fetchAll(PDO::FETCH_COLUMN);
+            $cache[$user_id] = [
+                'is_full_access' => true,
+                'permissions'    => $all_keys,
+                'full_name'      => (string)$profile['full_name'],
+                'title'          => (string)($profile['title'] ?? ''),
+            ];
+            return $cache[$user_id];
+        }
+
+        $p_stmt = $pdo->prepare(
+            'SELECT ap.permission_key
+             FROM user_admin_permissions uap
+             JOIN admin_permissions ap ON uap.permission_id = ap.permission_id
+             WHERE uap.user_id = ?'
+        );
+        $p_stmt->execute([$user_id]);
+        $keys = $p_stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        // Managing faculty implies viewing faculty & records
+        if (in_array('manage_instructors', $keys, true) && !in_array('view_instructors', $keys, true)) {
+            $keys[] = 'view_instructors';
+        }
+
+        $cache[$user_id] = [
+            'is_full_access' => false,
+            'permissions'    => array_values(array_unique($keys)),
+            'full_name'      => (string)$profile['full_name'],
+            'title'          => (string)($profile['title'] ?? ''),
+        ];
+        return $cache[$user_id];
+    } catch (PDOException $e) {
+        // Fallback if RBAC tables are not yet migrated
+        $is_dean = ($user && $user['role'] === 'dean');
+        return [
+            'is_full_access' => $is_dean,
+            'permissions'    => [],
+            'full_name'      => $user['name'] ?? 'Admin',
+            'title'          => 'Administrator',
+        ];
+    }
+}
+
+/**
+ * Check whether the currently logged-in Dean/Admin has a specific RBAC permission.
+ */
+function has_admin_permission(string $permission_key, ?PDO $pdo = null): bool {
+    $user = current_user();
+    if (!$user || $user['role'] !== 'dean') {
+        return false;
+    }
+    $profile = get_admin_access_profile($pdo, (int)$user['user_id']);
+    return $profile['is_full_access'] || in_array($permission_key, $profile['permissions'], true);
+}
+
+/**
+ * Check whether the currently logged-in Dean/Admin has unrestricted Full Access.
+ */
+function is_full_access_admin(?PDO $pdo = null): bool {
+    $user = current_user();
+    if (!$user || $user['role'] !== 'dean') {
+        return false;
+    }
+    return get_admin_access_profile($pdo, (int)$user['user_id'])['is_full_access'];
+}
+
+/**
+ * Resolve the first Dean page the current admin user is permitted to open.
+ */
+function first_permitted_dean_url(?PDO $pdo = null): string {
+    $routes = [
+        'view_dashboard'     => APP_BASE . '/dean/dashboard.php',
+        'view_students'      => APP_BASE . '/dean/students.php',
+        'view_subjects'      => APP_BASE . '/dean/subjects.php',
+        'view_classes'       => APP_BASE . '/dean/classes.php',
+        'view_instructors'   => APP_BASE . '/dean/instructors.php',
+        'manage_instructors' => APP_BASE . '/dean/instructors.php',
+        'view_attendance'    => APP_BASE . '/dean/attendance.php',
+        'view_grades'        => APP_BASE . '/dean/grades.php',
+        'manage_admins'      => APP_BASE . '/dean/administrators.php',
+    ];
+    foreach ($routes as $perm => $url) {
+        if (has_admin_permission($perm, $pdo)) {
+            return $url;
+        }
+    }
+    return APP_BASE . '/auth/logout.php';
+}
+
+/**
+ * Enforce that the current user is an active Dean/Admin holding the required RBAC permission.
+ * Terminates with HTTP 403 if the permission is not granted.
+ */
+function require_admin_permission(string $permission_key, ?PDO $pdo = null): void {
+    require_role(['dean']);
+    if (!has_admin_permission($permission_key, $pdo)) {
+        http_response_code(403);
+        $fallback_url = first_permitted_dean_url($pdo);
+        $btn_label = ($fallback_url === APP_BASE . '/auth/logout.php') ? 'Sign Out' : 'Return to Permitted Workspace';
+        echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>403 — Insufficient Permissions</title>'
+           . '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">'
+           . '<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">'
+           . '<link href="' . APP_BASE . '/assets/css/style.css" rel="stylesheet">'
+           . '</head><body class="d-flex align-items-center justify-content-center min-vh-100" style="background-color: var(--bg-canvas);">'
+           . '<div class="card p-5 text-center shadow-md border-0" style="max-width: 460px; border-radius: var(--radius-xl);">'
+           . '<div class="brand-icon-emblem mx-auto mb-3" style="width: 54px; height: 54px; font-size: 1.5rem;"><i class="bi bi-shield-exclamation"></i></div>'
+           . '<h1 class="h3 fw-bold mb-2">Permission Required</h1>'
+           . '<p class="text-muted small mb-4">Your administrator account does not have the <code>' . e($permission_key) . '</code> permission assigned under RBAC policy. Contact a Full-Access System Administrator if you require access.</p>'
+           . '<a href="' . e($fallback_url) . '" class="btn btn-forest py-2 px-4 mx-auto">' . e($btn_label) . '</a>'
+           . '</div></body></html>';
+        exit;
+    }
+}
+
 // ─── CSRF Protection ──────────────────────────────────────────
 
 /**

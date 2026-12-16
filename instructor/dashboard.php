@@ -8,8 +8,9 @@
  */
 
 $page_title = 'Faculty Dashboard';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['instructor']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);
@@ -39,15 +40,16 @@ $stmt = $pdo->prepare(
 $stmt->execute([$instructor_id]);
 $todays_sessions = $stmt->fetchColumn();
 
-// Un-finalized grades count
+// Un-finalized grades count (all student enrollments without a finalized grade)
 $stmt = $pdo->prepare(
-    'SELECT COUNT(*) FROM final_grades fg
-     JOIN student_classes sc ON fg.student_class_id = sc.student_class_id
+    'SELECT COUNT(*)
+     FROM student_classes sc
      JOIN classes c ON sc.class_id = c.class_id
-     WHERE c.instructor_id = ? AND fg.status = ?'
+     LEFT JOIN final_grades fg ON fg.student_class_id = sc.student_class_id
+     WHERE c.instructor_id = ? AND fg.finalized_at IS NULL'
 );
-$stmt->execute([$instructor_id, 'Pending']);
-$pending_grades = $stmt->fetchColumn();
+$stmt->execute([$instructor_id]);
+$pending_grades = (int)$stmt->fetchColumn();
 
 // Recent classes with details
 $stmt = $pdo->prepare(
@@ -64,7 +66,7 @@ $recent_classes = $stmt->fetchAll();
 ?>
 
 <!-- Page Header (Donezo Style) -->
-<div class="page-header-row">
+<div class="page-header-row" data-tour-id="inst-header">
     <div>
         <h1 class="page-title">
             <i class="bi bi-speedometer2 text-success me-1"></i>Faculty Dashboard
@@ -82,7 +84,7 @@ $recent_classes = $stmt->fetchAll();
 </div>
 
 <!-- Stat Cards (Donezo Style: 1 Hero Forest Card + 3 Clean White Cards) -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4" data-tour-id="inst-kpis">
     <!-- Hero Card: My Classes -->
     <div class="col-sm-6 col-xl-3">
         <a href="classes.php" class="text-decoration-none d-block h-100">
@@ -153,7 +155,7 @@ $recent_classes = $stmt->fetchAll();
 </div>
 
 <!-- Quick Faculty Workflow -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4" data-tour-id="inst-workflow">
     <div class="col-6 col-md-3">
         <a href="<?php echo APP_BASE; ?>/instructor/students.php" class="btn btn-subtle w-100 justify-content-start py-2.5">
             <i class="bi bi-person-lines-fill text-success"></i><span>Class Rosters</span>
@@ -177,7 +179,7 @@ $recent_classes = $stmt->fetchAll();
 </div>
 
 <!-- Recent Classes Table (Clean Light Data Table) -->
-<div class="card">
+<div class="card" data-tour-id="inst-classes-table">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-building me-2 text-success"></i>Assigned Classes</span>
         <a href="<?php echo APP_BASE; ?>/instructor/classes.php" class="btn btn-sm btn-subtle">View All</a>

@@ -13,7 +13,7 @@ function write_api_input(): array {
     $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
     if ($type === 'application/json') {
         $payload = json_decode(file_get_contents('php://input'), true);
-        if (!is_array($payload) || array_is_list($payload)) {
+        if (!is_array($payload) || $payload === [] || array_keys($payload) === range(0, count($payload) - 1)) {
             write_api_error(400, 'Expected a JSON object.');
         }
         return $payload;
@@ -22,7 +22,7 @@ function write_api_input(): array {
     return $_POST;
 }
 
-function write_api_error(int $status, string $message): never {
+function write_api_error(int $status, string $message): void {
     http_response_code($status);
     echo json_encode(['success' => false, 'message' => $message]);
     exit;

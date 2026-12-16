@@ -56,22 +56,50 @@ if ($session_id > 0 && !in_array($session_id, array_map('intval', array_column($
     exit('Session does not belong to this class.');
 }
 
-// Check if attendance is already recorded for this session (read-only lock)
-$is_attendance_locked = false;
+// Check if attendance is already recorded for this session (read-only lock unless explicitly unlocked for editing)
+$has_saved_attendance = false;
+$is_edit_unlocked = false;
 if ($class_id > 0 && $session_id > 0) {
     $lock_stmt = $pdo->prepare('SELECT COUNT(*) FROM attendance WHERE session_id = ?');
     $lock_stmt->execute([$session_id]);
-    $is_attendance_locked = ((int)$lock_stmt->fetchColumn() > 0);
+    $has_saved_attendance = ((int)$lock_stmt->fetchColumn() > 0);
+    $is_edit_unlocked = !empty($_SESSION['attendance_edit_unlocked'][$session_id]);
 }
+$is_attendance_locked = $has_saved_attendance && !$is_edit_unlocked;
 
-// Handle attendance save form
+// Handle attendance POST actions (unlock_edit, cancel_edit, save)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
     verify_csrf();
-    if ($is_attendance_locked) {
-        set_flash('warning', 'Attendance for this session is already recorded and locked (read-only) to prevent tampering.');
+    $post_action = $_POST['action'] ?? 'save';
+
+    if ($post_action === 'unlock_edit') {
+        if ($has_saved_attendance) {
+            $_SESSION['attendance_edit_unlocked'][$session_id] = true;
+            $audit = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
+            $audit->execute([
+                current_user()['user_id'],
+                'ATTENDANCE_EDIT_UNLOCKED',
+                "Unlocked saved attendance for editing: class_id=$class_id, session_id=$session_id"
+            ]);
+            set_flash('info', 'Saved attendance unlocked for editing. Make your updates and click Save Attendance to lock it again.');
+        }
         header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
         exit;
     }
+
+    if ($post_action === 'cancel_edit') {
+        unset($_SESSION['attendance_edit_unlocked'][$session_id]);
+        set_flash('info', 'Attendance edit cancelled. Session remains locked.');
+        header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
+        exit;
+    }
+
+    if ($is_attendance_locked) {
+        set_flash('warning', 'Attendance for this session is locked (read-only). Click "Edit Saved Attendance" to unlock it first.');
+        header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
+        exit;
+    }
+
     $statuses = $_POST['status'] ?? [];
     if (!is_array($statuses)) {
         http_response_code(422);
@@ -87,23 +115,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
             http_response_code(409);
             exit('Session no longer exists.');
         }
-        $existing = $pdo->prepare('SELECT attendance_id FROM attendance WHERE session_id = ? LIMIT 1 FOR UPDATE');
-        $existing->execute([$session_id]);
-        if ($existing->fetchColumn()) {
+
+        $existing_any = $pdo->prepare('SELECT attendance_id FROM attendance WHERE session_id = ? LIMIT 1 FOR UPDATE');
+        $existing_any->execute([$session_id]);
+        $was_existing_attendance = (bool)$existing_any->fetchColumn();
+        if ($was_existing_attendance && !$is_edit_unlocked) {
             $pdo->rollBack();
             set_flash('warning', 'Attendance for this session is already recorded and locked.');
             header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
             exit;
         }
-        $enrollment = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE student_class_id = ? AND class_id = ? FOR UPDATE');
-        foreach (array_keys($statuses) as $submitted_id) {
-            $enrollment->execute([(int)$submitted_id, $class_id]);
-            if (!$enrollment->fetchColumn()) {
+
+        // Fetch all enrolled student_class_ids for this class (FOR UPDATE) to validate ownership & completeness
+        $enrolled_stmt = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE class_id = ? ORDER BY student_class_id FOR UPDATE');
+        $enrolled_stmt->execute([$class_id]);
+        $enrolled_ids = array_map('intval', $enrolled_stmt->fetchAll(PDO::FETCH_COLUMN));
+        $enrolled_map = array_flip($enrolled_ids);
+
+        if (empty($enrolled_ids)) {
+            $pdo->rollBack();
+            set_flash('warning', 'No students are enrolled in this class.');
+            header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
+            exit;
+        }
+
+        $valid_statuses = [];
+        foreach ($statuses as $submitted_id => $st) {
+            $sc_id_int = (int)$submitted_id;
+            if (!isset($enrolled_map[$sc_id_int])) {
                 $pdo->rollBack();
                 http_response_code(403);
                 exit('Enrollment does not belong to this class.');
             }
+            if (is_string($st) && in_array($st, ['Present', 'Absent', 'Late', 'Excused'], true)) {
+                $valid_statuses[$sc_id_int] = $st;
+            }
         }
+
+        $unmarked_count = count($enrolled_ids) - count($valid_statuses);
+        if (empty($valid_statuses) || $unmarked_count > 0) {
+            $pdo->rollBack();
+            set_flash(
+                'warning',
+                'Please mark attendance for all ' . count($enrolled_ids) . ' enrolled students before saving (' . $unmarked_count . ' unmarked).'
+            );
+            header("Location: attendance.php?class_id=$class_id&session_id=$session_id");
+            exit;
+        }
+
         $stmt_check = $pdo->prepare(
             'SELECT attendance_id, status FROM attendance
              WHERE student_class_id = ? AND session_id = ? FOR UPDATE'
@@ -129,12 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
         $cls_stmt->execute([$class_id]);
         $subj_code = $cls_stmt->fetchColumn() ?: 'Subject';
 
-        foreach ($statuses as $sc_id => $st) {
-            $sc_id = (int)$sc_id;
-            if (!in_array($st, ['Present', 'Absent', 'Late', 'Excused'], true)) {
-                continue;
-            }
-
+        foreach ($valid_statuses as $sc_id => $st) {
             $stmt_check->execute([$sc_id, $session_id]);
             $existing = $stmt_check->fetch();
 
@@ -184,12 +238,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
         $stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, details) VALUES (?, ?, ?)');
         $stmt->execute([
             current_user()['user_id'],
-            'ATTENDANCE_RECORDED',
-            "Recorded attendance for class_id=$class_id, session_id=$session_id"
+            $was_existing_attendance ? 'ATTENDANCE_UPDATED' : 'ATTENDANCE_RECORDED',
+            ($was_existing_attendance ? 'Updated saved' : 'Recorded') . " attendance for class_id=$class_id, session_id=$session_id (" . count($valid_statuses) . " students)"
         ]);
 
         $pdo->commit();
-        set_flash('success', 'Attendance saved successfully.');
+        unset($_SESSION['attendance_edit_unlocked'][$session_id]);
+        set_flash(
+            'success',
+            $was_existing_attendance
+                ? 'Saved attendance updated and re-locked successfully.'
+                : 'Attendance saved and locked successfully.'
+        );
     } catch (Exception $e) {
         $pdo->rollBack();
         error_log('Attendance save error: ' . $e->getMessage());
@@ -362,11 +422,31 @@ $att_rate = $recorded > 0 ? round((($pres_cnt + $late_cnt) / $recorded) * 100, 1
     </div>
 
     <?php if ($is_attendance_locked): ?>
-        <div class="alert alert-warning border-0 d-flex align-items-center gap-2 mb-3" role="status">
-            <i class="bi bi-lock-fill fs-5" aria-hidden="true"></i>
-            <div><strong>Attendance is locked (Read-Only).</strong> Attendance for this session has already been recorded and cannot be modified to prevent tampering.</div>
+        <div class="alert alert-warning border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-lock-fill fs-5" aria-hidden="true"></i>
+                <div><strong>Attendance is finalized &amp; locked (Read-Only).</strong> Attendance for this session has already been recorded.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold" data-modal-open="#editAttendanceConfirmModal">
+                <i class="bi bi-pencil-square me-1"></i>Edit Saved Attendance
+            </button>
         </div>
     <?php else: ?>
+        <?php if ($has_saved_attendance && $is_edit_unlocked): ?>
+            <div class="alert alert-info border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-unlock-fill fs-5" aria-hidden="true"></i>
+                    <div><strong>Editing Saved Attendance.</strong> Make your adjustments below and click <strong>Save Attendance</strong> to update and re-lock.</div>
+                </div>
+                <form method="POST" action="attendance.php?class_id=<?php echo $class_id; ?>&amp;session_id=<?php echo $session_id; ?>" class="m-0">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="cancel_edit">
+                    <button type="submit" class="btn btn-sm btn-subtle">
+                        <i class="bi bi-x-lg me-1"></i>Cancel Edit &amp; Re-Lock
+                    </button>
+                </form>
+            </div>
+        <?php endif; ?>
         <!-- Rapid Roll-Call Shortcut Helper Bar (UI/UX Pro Max) -->
         <div class="ams-shortcut-helper mb-3">
             <div class="d-flex align-items-center gap-1 fw-bold text-dark">
@@ -495,20 +575,56 @@ $att_rate = $recorded > 0 ? round((($pres_cnt + $late_cnt) / $recorded) * 100, 1
                 </div>
                 <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <?php if ($is_attendance_locked): ?>
-                        <small class="text-muted"><i class="bi bi-lock-fill text-warning me-1"></i> This session's attendance is <strong>locked (read-only)</strong> and cannot be modified.</small>
-                        <a href="sessions.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle px-3">
-                            <i class="bi bi-arrow-left me-1"></i> Back to Sessions
-                        </a>
+                        <small class="text-muted"><i class="bi bi-lock-fill text-warning me-1"></i> This session's attendance is <strong>locked (read-only)</strong>. Click Edit Saved Attendance if you need to make corrections.</small>
+                        <div class="d-flex align-items-center gap-2">
+                            <a href="sessions.php?class_id=<?php echo $class_id; ?>" class="btn btn-subtle px-3">
+                                <i class="bi bi-arrow-left me-1"></i> Back to Sessions
+                            </a>
+                            <button type="button" class="btn btn-warning text-dark fw-semibold px-3" data-modal-open="#editAttendanceConfirmModal">
+                                <i class="bi bi-pencil-square me-1"></i> Edit Saved Attendance
+                            </button>
+                        </div>
                     <?php else: ?>
-                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i> Make your selections above using the status buttons or keyboard shortcuts, then click <strong>Save Attendance</strong>.</small>
+                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i> Mark attendance for all enrolled students using the status buttons or keyboard shortcuts, then click <strong>Save Attendance</strong>.</small>
                         <button type="submit" class="btn btn-forest px-4">
-                            <i class="bi bi-check-lg me-1"></i> Save Attendance
+                            <i class="bi bi-check-lg me-1"></i> <?php echo ($has_saved_attendance && $is_edit_unlocked) ? 'Save Changes &amp; Re-Lock' : 'Save Attendance'; ?>
                         </button>
                     <?php endif; ?>
                 </div>
             </form>
         </div>
     </div>
+
+    <?php if ($is_attendance_locked): ?>
+        <!-- Confirm Edit Saved Attendance Modal -->
+        <div class="modal" id="editAttendanceConfirmModal" role="dialog" aria-modal="true" aria-labelledby="editAttendanceConfirmTitle">
+            <div class="modal-dialog">
+                <form method="POST" action="attendance.php?class_id=<?php echo $class_id; ?>&amp;session_id=<?php echo $session_id; ?>">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="unlock_edit">
+                    <div class="modal-header">
+                        <div>
+                            <div class="small text-muted mb-1">Attendance Lock Override</div>
+                            <h2 class="modal-title" id="editAttendanceConfirmTitle">Edit Saved Attendance?</h2>
+                        </div>
+                        <button type="button" class="btn-close" data-modal-close aria-label="Close confirmation"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2 fw-semibold text-dark">Are you sure you want to edit the saved attendance?</p>
+                        <p class="mb-0 small text-muted">
+                            Unlocking allows you to modify this session's recorded attendance statuses. Once you save your changes, the session will lock again and the update will be logged in the audit trail.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-subtle" data-modal-close>Cancel</button>
+                        <button type="submit" class="btn btn-warning text-dark fw-semibold">
+                            <i class="bi bi-unlock me-1"></i>Yes, Edit Attendance
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
 <?php elseif ($class_id > 0 && $session_id > 0 && empty($students)): ?>
     <div class="card p-5 text-center text-muted">
         <i class="bi bi-people fs-1 d-block mb-3 text-subtle"></i>

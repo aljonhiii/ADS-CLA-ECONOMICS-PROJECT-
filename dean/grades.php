@@ -9,7 +9,7 @@
 $page_title = 'Gradebook Audit';
 require_once __DIR__ . '/../includes/grading_scale.php';
 require_once __DIR__ . '/../includes/permissions.php';
-require_role(['dean']);
+require_admin_permission('view_grades');
 require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
@@ -85,16 +85,23 @@ if ($class_id > 0 && !empty($students)) {
     }
 }
 
-$total_enrolled = count($students);
-$pass_count = 0;
-$fail_count = 0;
-$pending_count = 0;
-foreach ($students as $st) {
-    if ($st['final_status'] === 'Pass') $pass_count++;
-    elseif ($st['final_status'] === 'Fail') $fail_count++;
-    else $pending_count++;
-}
-$pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 1) : 0;
+$kpi_stmt = $pdo->prepare(
+    'SELECT COUNT(*) AS total_enrolled,
+            SUM(CASE WHEN final_status = "Pass" THEN 1 ELSE 0 END) AS pass_count,
+            SUM(CASE WHEN final_status = "Fail" THEN 1 ELSE 0 END) AS fail_count,
+            SUM(CASE WHEN final_status IS NULL OR final_status = "Pending" THEN 1 ELSE 0 END) AS pending_count
+     FROM v_student_final_grade_summary
+     WHERE class_id = ?'
+);
+$kpi_stmt->execute([$class_id]);
+$kpi_row = $kpi_stmt->fetch();
+
+$total_enrolled = (int)($kpi_row['total_enrolled'] ?? 0);
+$pass_count     = (int)($kpi_row['pass_count'] ?? 0);
+$fail_count     = (int)($kpi_row['fail_count'] ?? 0);
+$pending_count  = (int)($kpi_row['pending_count'] ?? 0);
+$finalized_total = $pass_count + $fail_count;
+$pass_rate = $finalized_total > 0 ? round(($pass_count / $finalized_total) * 100, 1) : null;
 ?>
 
 <!-- Page Header (Donezo Style) -->
@@ -163,9 +170,9 @@ $pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 
                 <span class="stat-card-title">CLASS PASS RATE</span>
                 <span class="stat-card-arrow"><i class="bi bi-arrow-up-right"></i></span>
             </div>
-            <div class="stat-card-value"><?php echo $pass_rate; ?>%</div>
+            <div class="stat-card-value"><?php echo $pass_rate === null ? 'N/A' : $pass_rate . '%'; ?></div>
             <div class="stat-card-footer">
-                <span class="trend-pill up">Finalized</span>
+                <span class="trend-pill <?php echo $pass_rate === null ? 'up' : ($pass_rate >= 75 ? 'up' : 'down'); ?>"><?php echo $pass_rate === null ? 'No finalized' : 'Finalized'; ?></span>
                 <span><?php echo $pass_count; ?> Passed / <?php echo $fail_count; ?> Failed</span>
             </div>
         </div>
@@ -280,11 +287,16 @@ $pass_rate = $total_enrolled > 0 ? round(($pass_count / $total_enrolled) * 100, 
                                 </td>
                             <?php endforeach; ?>
                             <td class="text-center">
-                                <?php $college_grade = college_grade_from_percentage($st['final_grade'] !== null ? (float)$st['final_grade'] : null, $st['final_status']); ?>
-                                <span class="fw-bold <?php echo $st['final_status'] === 'Fail' ? 'text-danger' : ($st['final_status'] === 'Pending' ? 'text-warning' : 'text-success'); ?>">
+                                <?php
+                                    $college_grade = college_grade_from_percentage($st['final_grade'] !== null ? (float)$st['final_grade'] : null, $st['final_status']);
+                                    $grade_color_cls = ($college_grade === 'N/A')
+                                        ? 'text-muted'
+                                        : ($st['final_status'] === 'Fail' ? 'text-danger' : 'text-success');
+                                ?>
+                                <span class="fw-bold <?php echo $grade_color_cls; ?>">
                                     <?php echo e($college_grade); ?>
                                 </span>
-                                <?php if ($st['final_grade'] !== null): ?>
+                                <?php if ($st['final_grade'] !== null && $college_grade !== 'N/A'): ?>
                                     <small class="d-block text-muted"><?php echo number_format((float)$st['final_grade'], 2); ?>%</small>
                                 <?php endif; ?>
                             </td>

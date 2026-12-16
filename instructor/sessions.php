@@ -40,13 +40,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'add' && $class_id > 0) {
         $session_date = trim($_POST['session_date'] ?? '');
-        $start_time = trim($_POST['start_time'] ?? '') ?: null;
-        $end_time = trim($_POST['end_time'] ?? '') ?: null;
+        $start_time   = trim($_POST['start_time'] ?? '') ?: null;
+        $end_time     = trim($_POST['end_time'] ?? '') ?: null;
 
-        if (empty($session_date)) {
-            set_flash('danger', 'Session date is required.');
-        } elseif ($start_time && $end_time && $end_time <= $start_time) {
-            set_flash('danger', 'End time must be later than start time.');
+        $errors = [];
+
+        // 1. Validate session date format and calendar validity
+        if ($session_date === '') {
+            $errors[] = 'Session date is required.';
+        } else {
+            $dt = DateTime::createFromFormat('Y-m-d', $session_date);
+            if (!$dt || $dt->format('Y-m-d') !== $session_date) {
+                $errors[] = 'Please enter a valid session date (YYYY-MM-DD).';
+            } else {
+                $year = (int)$dt->format('Y');
+                if ($year < 2000 || $year > 2100) {
+                    $errors[] = 'Session year must be between 2000 and 2100.';
+                }
+            }
+        }
+
+        // 2. Validate time formats (HH:MM or HH:MM:SS)
+        $time_pattern = '/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/';
+        if ($start_time !== null && !preg_match($time_pattern, $start_time)) {
+            $errors[] = 'Start time must be a valid 24-hour time.';
+        }
+        if ($end_time !== null && !preg_match($time_pattern, $end_time)) {
+            $errors[] = 'End time must be a valid 24-hour time.';
+        }
+
+        // 3. Validate start/end time pairing and ordering
+        if ($end_time !== null && $start_time === null) {
+            $errors[] = 'Please enter a start time when setting an end time.';
+        } elseif ($start_time !== null && $end_time !== null && $end_time <= $start_time) {
+            $errors[] = 'End time must be later than start time.';
+        }
+
+        // 4. Prevent exact duplicate session for the same class/date/schedule
+        if (empty($errors)) {
+            $dup_stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM class_sessions
+                 WHERE class_id = ? AND session_date = ?
+                   AND ((start_time IS NULL AND ? IS NULL) OR start_time = ?)
+                   AND ((end_time IS NULL AND ? IS NULL) OR end_time = ?)'
+            );
+            $dup_stmt->execute([$class_id, $session_date, $start_time, $start_time, $end_time, $end_time]);
+            if ((int)$dup_stmt->fetchColumn() > 0) {
+                $errors[] = 'A session with this exact date and time is already scheduled for this class.';
+            }
+        }
+
+        if (!empty($errors)) {
+            set_flash('danger', implode(' ', $errors));
         } else {
             // Keep session_time in sync with start_time for backwards compatibility
             $session_time = $start_time;
@@ -123,53 +168,32 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- Class Selector Card -->
 <div class="card mb-4">
     <div class="card-body p-3">
-        <form method="GET">
-            <label class="form-label small text-muted mb-1">Select Course Section</label>
-            <select name="class_id" class="form-select" onchange="this.form.submit()">
-                <option value="">— Choose a class —</option>
-                <?php foreach ($my_classes as $cls): ?>
-                    <option value="<?php echo $cls['class_id']; ?>"
-                            <?php echo $cls['class_id'] == $class_id ? 'selected' : ''; ?>>
-                        <?php echo e($cls['subject_code'] . ' — ' . $cls['subject_name'] . ' (' . $cls['school_year'] . ' ' . $cls['school_semester'] . ')'); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-9">
+                <label class="form-label small text-muted mb-1">Select Course Section</label>
+                <select name="class_id" class="form-select" onchange="this.form.submit()">
+                    <option value="">— Choose a class —</option>
+                    <?php foreach ($my_classes as $cls): ?>
+                        <option value="<?php echo $cls['class_id']; ?>"
+                                <?php echo $cls['class_id'] == $class_id ? 'selected' : ''; ?>>
+                            <?php echo e($cls['subject_code'] . ' — ' . $cls['subject_name'] . ' (' . $cls['school_year'] . ' ' . $cls['school_semester'] . ')'); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="button"
+                        class="btn btn-forest w-100"
+                        data-modal-open="#addSessionModal"
+                        <?php echo ($class_id === 0 || !$class_info) ? 'disabled' : ''; ?>>
+                    <i class="bi bi-calendar-plus me-1"></i> Schedule Session
+                </button>
+            </div>
         </form>
     </div>
 </div>
 
 <?php if ($class_id > 0 && $class_info): ?>
-    <!-- Add Session Form Card -->
-    <div class="card mb-4">
-        <div class="card-header d-flex align-items-center justify-content-between">
-            <span><i class="bi bi-plus-circle me-2 text-success"></i>Schedule New Meeting Session</span>
-            <small class="text-muted"><?php echo e($class_info['subject_code']); ?> — <?php echo e($class_info['subject_name']); ?></small>
-        </div>
-        <div class="card-body p-4">
-            <form method="POST" class="row g-3 align-items-end">
-                <input type="hidden" name="action" value="add">
-                <?php echo csrf_field(); ?>
-                <div class="col-md-4">
-                    <label class="form-label">Session Date <span class="text-danger">*</span></label>
-                    <input type="date" name="session_date" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">Start Time (optional)</label>
-                    <input type="time" name="start_time" class="form-control">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">End Time (optional)</label>
-                    <input type="time" name="end_time" class="form-control">
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-forest w-100">
-                        <i class="bi bi-calendar-plus me-1"></i> Add Session
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- Sessions List (Clean Light Data Table) -->
     <div class="card" id="sessionsHistoryCard">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -197,7 +221,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <tr>
                             <td colspan="5" class="text-center py-5 text-muted">
                                 <i class="bi bi-calendar-x fs-2 d-block mb-2 text-subtle"></i>
-                                No sessions scheduled for this class yet.
+                                No sessions scheduled for this class yet.<br>
+                                Click <strong>Schedule Session</strong> above to create one.
                             </td>
                         </tr>
                     <?php else: ?>
@@ -263,6 +288,165 @@ require_once __DIR__ . '/../includes/header.php';
             </table>
         </div>
     </div>
+    <!-- Schedule New Meeting Session Modal -->
+    <div class="modal" id="addSessionModal" role="dialog" aria-modal="true" aria-labelledby="addSessionModalTitle">
+        <div class="modal-dialog">
+            <form method="POST" id="addSessionForm" novalidate>
+                <input type="hidden" name="action" value="add">
+                <?php echo csrf_field(); ?>
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title" id="addSessionModalTitle">
+                            <i class="bi bi-calendar-plus text-success me-2"></i>Schedule New Meeting Session
+                        </h5>
+                        <div class="small text-muted mt-1">
+                            <?php echo e($class_info['subject_code']); ?> — <?php echo e($class_info['subject_name']); ?>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-modal-close aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger py-2 px-3 small mb-3 is-hidden" id="sessionFormAlert" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label for="sessionDateInput" class="form-label">Session Date <span class="text-danger">*</span></label>
+                        <input type="date"
+                               id="sessionDateInput"
+                               name="session_date"
+                               class="form-control"
+                               min="2000-01-01"
+                               max="2100-12-31"
+                               required
+                               value="<?php echo date('Y-m-d'); ?>">
+                        <div class="invalid-feedback" id="sessionDateError"></div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="sessionStartTimeInput" class="form-label">Start Time <span class="text-muted fw-normal">(optional)</span></label>
+                            <input type="time"
+                                   id="sessionStartTimeInput"
+                                   name="start_time"
+                                   class="form-control">
+                            <div class="invalid-feedback" id="sessionStartTimeError"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="sessionEndTimeInput" class="form-label">End Time <span class="text-muted fw-normal">(optional)</span></label>
+                            <input type="time"
+                                   id="sessionEndTimeInput"
+                                   name="end_time"
+                                   class="form-control">
+                            <div class="invalid-feedback" id="sessionEndTimeError"></div>
+                        </div>
+                    </div>
+
+                    <div class="form-text mt-2">
+                        <i class="bi bi-info-circle me-1"></i> Leave both times blank for a regular schedule, or set both with End Time later than Start Time.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-subtle" data-modal-close>Cancel</button>
+                    <button type="submit" class="btn btn-forest px-4">
+                        <i class="bi bi-calendar-plus me-1"></i> Add Session
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const form       = document.getElementById('addSessionForm');
+        const dateInput  = document.getElementById('sessionDateInput');
+        const startInput = document.getElementById('sessionStartTimeInput');
+        const endInput   = document.getElementById('sessionEndTimeInput');
+        const dateErr    = document.getElementById('sessionDateError');
+        const startErr   = document.getElementById('sessionStartTimeError');
+        const endErr     = document.getElementById('sessionEndTimeError');
+        const alertBox   = document.getElementById('sessionFormAlert');
+        if (!form || !dateInput || !startInput || !endInput) return;
+
+        function setFieldError(input, errEl, message) {
+            if (message) {
+                input.classList.add('is-invalid');
+                input.setAttribute('aria-invalid', 'true');
+                if (errEl) errEl.textContent = message;
+            } else {
+                input.classList.remove('is-invalid');
+                input.removeAttribute('aria-invalid');
+                if (errEl) errEl.textContent = '';
+            }
+        }
+
+        function validateSessionForm() {
+            const dateVal  = dateInput.value.trim();
+            const startVal = startInput.value.trim();
+            const endVal   = endInput.value.trim();
+
+            let firstInvalid = null;
+            const summary = [];
+
+            // 1. Validate Date
+            if (!dateVal) {
+                setFieldError(dateInput, dateErr, 'Session date is required.');
+                summary.push('Session date is required.');
+                firstInvalid = firstInvalid || dateInput;
+            } else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+                setFieldError(dateInput, dateErr, 'Enter a valid date (YYYY-MM-DD).');
+                summary.push('Enter a valid session date.');
+                firstInvalid = firstInvalid || dateInput;
+            } else {
+                const year = parseInt(dateVal.slice(0, 4), 10);
+                if (year < 2000 || year > 2100) {
+                    setFieldError(dateInput, dateErr, 'Session year must be between 2000 and 2100.');
+                    summary.push('Session year must be between 2000 and 2100.');
+                    firstInvalid = firstInvalid || dateInput;
+                } else {
+                    setFieldError(dateInput, dateErr, '');
+                }
+            }
+
+            // 2. Validate Start/End Time pairing & order
+            setFieldError(startInput, startErr, '');
+            setFieldError(endInput, endErr, '');
+
+            if (endVal && !startVal) {
+                setFieldError(startInput, startErr, 'Enter a start time when setting an end time.');
+                summary.push('Start time is required when an end time is set.');
+                firstInvalid = firstInvalid || startInput;
+            } else if (startVal && endVal && endVal <= startVal) {
+                setFieldError(endInput, endErr, 'End time must be later than start time.');
+                summary.push('End time must be later than start time.');
+                firstInvalid = firstInvalid || endInput;
+            }
+
+            if (alertBox) {
+                if (summary.length > 0) {
+                    alertBox.textContent = summary[0];
+                    alertBox.classList.remove('is-hidden');
+                } else {
+                    alertBox.textContent = '';
+                    alertBox.classList.add('is-hidden');
+                }
+            }
+
+            return firstInvalid;
+        }
+
+        [dateInput, startInput, endInput].forEach(function (inp) {
+            inp.addEventListener('input', validateSessionForm);
+            inp.addEventListener('change', validateSessionForm);
+        });
+
+        form.addEventListener('submit', function (e) {
+            const firstInvalid = validateSessionForm();
+            if (firstInvalid) {
+                e.preventDefault();
+                firstInvalid.focus();
+            }
+        });
+    });
+    </script>
 <?php elseif ($class_id === 0): ?>
     <div class="card p-5 text-center text-muted">
         <i class="bi bi-arrow-up-circle fs-1 d-block mb-3 text-success"></i>

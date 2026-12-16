@@ -74,7 +74,8 @@ try {
 
     $lock_stmt = $pdo->prepare('SELECT attendance_id FROM attendance WHERE session_id = ? LIMIT 1 FOR UPDATE');
     $lock_stmt->execute([$session_id]);
-    if ($lock_stmt->fetchColumn()) {
+    $is_edit_unlocked = !empty($_SESSION['attendance_edit_unlocked'][$session_id]);
+    if ($lock_stmt->fetchColumn() && !$is_edit_unlocked) {
         $pdo->rollBack();
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'Attendance for this session is already recorded and locked (read-only).']);

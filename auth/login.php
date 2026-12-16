@@ -3,7 +3,7 @@
  * Login Page — Academic Management System
  */
 
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/permissions.php';
 
 // If already logged in, redirect to dashboard
 if (is_logged_in()) {
@@ -16,6 +16,7 @@ $error = '';
 
 // Handle login form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
@@ -43,8 +44,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
     <link href="<?php echo APP_BASE; ?>/assets/css/style.css?v=20261125-carousel" rel="stylesheet">
+    <link href="<?php echo APP_BASE; ?>/assets/css/dev-showcase.css?v=20261216-team6" rel="stylesheet">
 </head>
 <body class="auth-login-page">
 
@@ -72,6 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <!-- Login Form -->
                 <form method="POST" action="" autocomplete="on">
+                    <?php echo csrf_field(); ?>
                     <div class="mb-3">
                         <label for="username" class="form-label">Username or Email</label>
                         <div class="auth-input-group">
@@ -87,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class="auth-input-group">
                             <i class="bi bi-lock auth-input-icon" aria-hidden="true"></i>
                             <input type="password" class="form-control" id="password" name="password"
-                                   placeholder="Enter your password" required>
+                                   placeholder="Enter your password" autocomplete="current-password" required>
                             <button type="button" class="auth-password-toggle" id="togglePasswordBtn" aria-label="Show password">
                                 Show
                             </button>
@@ -108,6 +111,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </form>
 
                 <div class="auth-card-divider"></div>
+
+                <div class="auth-devs-row">
+                    <button type="button"
+                            class="auth-devs-trigger"
+                            id="openDevShowcaseBtn"
+                            aria-haspopup="dialog"
+                            aria-controls="devShowcaseOverlay"
+                            aria-expanded="false">
+                        <span class="auth-devs-trigger-left">
+                            <span class="auth-devs-swatch" aria-hidden="true"></span>
+                            <span>About the Devs</span>
+                        </span>
+                        <span class="auth-devs-trigger-right">
+                            <span>06 Builders</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </span>
+                    </button>
+                </div>
 
                 <?php if (defined('APP_DEBUG') && APP_DEBUG): ?>
                 <div class="auth-debug-credentials">
@@ -166,8 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 </div>
 
+<?php include __DIR__ . '/../includes/dev_showcase.php'; ?>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script src="<?php echo APP_BASE; ?>/assets/js/script.js"></script>
+<script src="<?php echo APP_BASE; ?>/assets/js/dev-showcase.js?v=20261216" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const toggleBtn = document.getElementById('togglePasswordBtn');

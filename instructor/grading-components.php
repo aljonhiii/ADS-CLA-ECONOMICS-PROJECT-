@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/grading_scale.php';
 require_role(['instructor']);
 
 $pdo = db_connect();
@@ -47,6 +48,12 @@ if ($class_id > 0 && !instructor_owns_class($pdo, $class_id)) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     verify_csrf();
     $action = $_POST['action'] ?? '';
+
+    if (gradebook_is_finalized($pdo, $class_id)) {
+        set_flash('warning', 'Grades for this class are already finalized and locked. Grading components cannot be modified.');
+        header("Location: grading-components.php?class_id=$class_id");
+        exit;
+    }
 
     if ($action === 'add') {
         $name_input = $_POST['component_name'] ?? '';
@@ -105,9 +112,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
             if (!$stmt->fetchColumn()) {
                 set_flash('danger', 'The selected component could not be found.');
             } else {
+                $max_stmt = $pdo->prepare('SELECT MAX(score) FROM grades WHERE component_id = ?');
+                $max_stmt->execute([$component_id]);
+                $highest_score = $max_stmt->fetchColumn();
+
                 $stmt = $pdo->prepare('SELECT COALESCE(SUM(weight_percentage), 0) FROM grading_components WHERE class_id = ? AND component_id <> ?');
                 $stmt->execute([$class_id, $component_id]);
-                if ((float)$stmt->fetchColumn() + $weight > 100) {
+                if ($highest_score !== null && $max < (float)$highest_score) {
+                    set_flash('danger', 'Maximum score cannot be lower than the highest recorded student score (' . number_format((float)$highest_score, 2) . ').');
+                } elseif ((float)$stmt->fetchColumn() + $weight > 100.0001) {
                     set_flash('danger', 'Configured weights cannot exceed 100%. Reduce another component weight first.');
                 } else {
                     $stmt = $pdo->prepare(
@@ -128,10 +141,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 $components = [];
 $total_weight = 0;
 $class_info = null;
+$is_finalized = false;
 if ($class_id > 0) {
     $stmt = $pdo->prepare('SELECT c.*, s.subject_code, s.subject_name FROM classes c JOIN subjects s ON c.subject_id = s.subject_id WHERE c.class_id = ?');
     $stmt->execute([$class_id]);
     $class_info = $stmt->fetch();
+
+    $is_finalized = gradebook_is_finalized($pdo, $class_id);
 
     $stmt = $pdo->prepare('SELECT * FROM grading_components WHERE class_id = ? ORDER BY component_id');
     $stmt->execute([$class_id]);
@@ -141,7 +157,7 @@ if ($class_id > 0) {
         $total_weight += $comp['weight_percentage'];
     }
 }
-$edit_component_id = (int)($_GET['edit_component_id'] ?? 0);
+$edit_component_id = $is_finalized ? 0 : (int)($_GET['edit_component_id'] ?? 0);
 $editing_component = null;
 foreach ($components as $component) {
     if ((int)$component['component_id'] === $edit_component_id) {
@@ -193,6 +209,16 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if ($class_id > 0 && $class_info): ?>
+    <?php if ($is_finalized): ?>
+        <div class="alert alert-warning d-flex align-items-center mb-4">
+            <i class="bi bi-lock-fill fs-5 me-3 text-warning"></i>
+            <div>
+                <strong>Gradebook Finalized &amp; Locked.</strong>
+                Grading components and weights are read-only once final grades have been submitted for this class.
+            </div>
+        </div>
+    <?php endif; ?>
+
     <!-- Weight Summary Card -->
     <div class="card mb-4 border-0 shadow-sm">
         <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
@@ -240,6 +266,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="weight-segment" style="width: <?php echo (100 - $total_weight); ?>%; background: #e2e8f0; border-left: 1px dashed #94a3b8;" data-title="Remaining needed: <?php echo number_format(100 - $total_weight, 1); ?>%"></div>
                 <?php endif; ?>
             </div>
+            <?php if (!$is_finalized): ?>
             <!-- Quick Preset Template Badges -->
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="small text-muted fw-semibold me-1"><i class="bi bi-lightning-charge me-1"></i>Quick Presets:</span>
@@ -256,9 +283,11 @@ require_once __DIR__ . '/../includes/header.php';
                     <i class="bi bi-plus-circle text-primary"></i> Attendance (10%)
                 </button>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 
+    <?php if (!$is_finalized): ?>
     <!-- Add Component Form -->
     <div class="card mb-4 border-0 shadow-sm">
         <div class="card-header bg-white py-3 border-bottom d-flex align-items-center">
@@ -295,6 +324,7 @@ require_once __DIR__ . '/../includes/header.php';
             </form>
         </div>
     </div>
+    <?php endif; ?>
 
     <?php if ($editing_component): ?>
         <div class="card mb-4 border-0 shadow-sm" id="editComponentForm">
@@ -374,17 +404,21 @@ require_once __DIR__ . '/../includes/header.php';
                                         <span class="fw-semibold text-muted"><?php echo number_format($comp['maximum_score'], 2); ?> pts</span>
                                     </td>
                                     <td class="text-end">
-                                        <a href="grading-components.php?class_id=<?php echo $class_id; ?>&amp;edit_component_id=<?php echo (int)$comp['component_id']; ?>#editComponentForm" class="btn btn-sm btn-subtle" aria-label="Edit <?php echo e($comp['component_name']); ?>">
-                                            <i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
-                                        </a>
-                                        <form method="POST" class="d-inline" onsubmit="return confirm('Delete component &quot;<?php echo e($comp['component_name']); ?>&quot;?');">
-                                            <input type="hidden" name="action" value="delete">
-                                            <input type="hidden" name="component_id" value="<?php echo $comp['component_id']; ?>">
-                                            <?php echo csrf_field(); ?>
-                                            <button type="submit" class="btn btn-sm btn-subtle text-danger" title="Delete">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </form>
+                                        <?php if ($is_finalized): ?>
+                                            <span class="badge bg-secondary"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                                        <?php else: ?>
+                                            <a href="grading-components.php?class_id=<?php echo $class_id; ?>&amp;edit_component_id=<?php echo (int)$comp['component_id']; ?>#editComponentForm" class="btn btn-sm btn-subtle" aria-label="Edit <?php echo e($comp['component_name']); ?>">
+                                                <i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
+                                            </a>
+                                            <form method="POST" class="d-inline" onsubmit="return confirm('Delete component &quot;<?php echo e($comp['component_name']); ?>&quot;?');">
+                                                <input type="hidden" name="action" value="delete">
+                                                <input type="hidden" name="component_id" value="<?php echo $comp['component_id']; ?>">
+                                                <?php echo csrf_field(); ?>
+                                                <button type="submit" class="btn btn-sm btn-subtle text-danger" title="Delete">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

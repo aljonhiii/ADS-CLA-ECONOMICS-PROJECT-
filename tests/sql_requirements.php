@@ -67,7 +67,7 @@ try {
     }
     assertSameValue('3.00', college_grade_from_percentage(74.50, 'Pass'), 'college scale respects the stored class-threshold pass');
     assertSameValue('5.00', college_grade_from_percentage(78.00, 'Fail'), 'college scale respects the stored class-threshold fail');
-    assertSameValue('INC', college_grade_from_percentage(null, 'Pending'), 'pending grade displays INC');
+    assertSameValue('N/A', college_grade_from_percentage(null, 'Pending'), 'pending grade displays N/A');
     $secret = bin2hex(random_bytes(18));
     $admin->prepare('UPDATE users SET password_hash = ?')->execute([password_hash($secret, PASSWORD_DEFAULT)]);
     runSqlFile($admin, "$root/schema/migrations/001_reporting_views.sql");

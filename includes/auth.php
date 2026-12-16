@@ -32,11 +32,16 @@ function start_secure_session(): void {
     }
 }
 
-// Auto-start output buffering and secure session when this file is included
+// Auto-start output buffering, secure session, and baseline HTTP security headers
 if (!ob_get_level()) {
     ob_start();
 }
 start_secure_session();
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
 
 /**
  * Check if a user is currently logged in.
@@ -139,6 +144,16 @@ function login(string $username, string $password): array {
         }
     } elseif ($user['role'] === 'dean') {
         $display_name = 'Admin';
+        try {
+            $adm_stmt = $pdo->prepare('SELECT full_name FROM admin_profiles WHERE user_id = ?');
+            $adm_stmt->execute([$user['user_id']]);
+            $adm_name = $adm_stmt->fetchColumn();
+            if (is_string($adm_name) && trim($adm_name) !== '') {
+                $display_name = trim($adm_name);
+            }
+        } catch (PDOException $e) {
+            // Legacy fallback if admin_profiles migration has not yet been applied
+        }
     }
     $_SESSION['display_name'] = $display_name;
 
@@ -182,7 +197,11 @@ function logout(): void {
  */
 function get_dashboard_url(string $role): string {
     switch ($role) {
-        case 'dean':       return APP_BASE . '/dean/dashboard.php';
+        case 'dean':
+            if (function_exists('first_permitted_dean_url')) {
+                return first_permitted_dean_url();
+            }
+            return APP_BASE . '/dean/dashboard.php';
         case 'instructor': return APP_BASE . '/instructor/dashboard.php';
         default:           return APP_BASE . '/auth/login.php';
     }
