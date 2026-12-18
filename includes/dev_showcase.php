@@ -188,7 +188,7 @@ $developers = [
             'FOCUS'     => 'Functional Testing, Edge Cases & QA Reviews',
             'BASED IN'  => 'Zamboanga City, Philippines',
         ],
-        'portfolio_url'  => '',
+        'portfolio_url'  => 'https://goberlyn-bongabong.github.io/bongabong/?fbclid=IwY2xjawWQNrlleHRuA2FlbQIxMABwZG9mBWJyaWQRMTJpNlpmT3FLMG1oWDJtc1ZzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfKNw_Ha_7qpUTeU8_O93mGpPlcrieqAhtTBBU-Xk3cycTrWjVSTIoyx1V0hI_aem_RXKbRBfO9ouaIhQm8OFjaA',
         'portfolio_host' => '',
         'photo'          => APP_BASE . '/assets/img/devs/jenny-cutout.png',
         'photo_alt'      => 'Cutout portrait of Jenny Lyn Bongabong',
