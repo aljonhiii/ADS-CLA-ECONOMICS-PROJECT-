@@ -2,7 +2,7 @@
 
 ## Start a fresh local fixture
 
-1. Install PHP CLI with PDO MySQL and start local MariaDB or MySQL. Configure the local connection in a private `.env` using `.env.example`. The setup account needs permission to create a separate schema, users, grants, views and test triggers. Never use production credentials.
+1. Install PHP 8.2 CLI with PDO MySQL on your PATH and start local MariaDB or MySQL. See [local setup](../README.md#local-setup) for installation and migration order. Configure the local connection in a private `.env` using `.env.example`. The setup account needs permission to create a separate schema, users, grants, views and test triggers. Never use production credentials.
 2. Run the following in PowerShell from the repository root. Skip this step if a fresh Desktop server is already running. Keep the window open.
 
 ```powershell
@@ -55,11 +55,15 @@ JSON returns a resource name and a data array. Missing login returns 401, denied
 |---|---|---|---|
 | [Main 36eaaaa baseline](integration-results.md#main-validation-and-defense-evidence), 138 requests | 36/36 | 270/270 reported | 34/34 |
 | c719d3c, 166 requests | 38/38 on 18 Dec 2026 | 332/333, one failure | 34/34 |
-| Revised collection, 167 requests | 38/38 on a fresh fixture | 335 assertions defined, rerun pending | Pending rerun |
+| fe5e508, 167 requests | 38/38 on a fresh fixture | 335/335 (100%) | 34/34 |
 
-The reported Desktop run on **ADS isolated fixture** took 23.264 seconds, averaging 54 ms, with no skips or errors. **Enrollment persisted** expected an email address in a CSV that omits contact details. The database, audit event and reporting view confirmed one CS101 enrollment for Morgan Fixture (2099-8002). An authenticated read confirmed the exact six-column CSV row and the matching email on the instructor roster. The revised collection checks both responses separately. Runner screenshot pending.
+The final Postman Desktop run on **ADS isolated fixture** took **20.151 seconds**, averaging **36 ms** per request. The operator reported zero failures, skips or errors. The SQL and persistence totals come from separate PHP checks on the same fixture.
 
-Separate read-only HTTP checks confirmed both dashboards, the nine permission keys, all three CSVs and denial of all six foreign-class reads. These checks do not count as Desktop results. After Runner, verify the same fixture with the following command. Retain the summary and sanitized screenshots of Runner and a synthetic JSON response for submission.
+The earlier run expected an email in a CSV that omits contact details. The revised collection verifies the complete CS101 row for Morgan Fixture (2099-8002) once, checks that the CSV excludes email and verifies the saved email on the instructor's roster page.
+
+After the run, authenticated reads confirmed Morgan's enrollment, a quiz score of 90, a final grade of 94 and a Late attendance record. All three CSVs returned CS101 data. The scoped administrator could read the dashboard and instructor directory but could not access student or RBAC records or the exports. All six foreign-class JSON requests and three foreign-class exports returned 403. Requests for JSON records after logout returned 401.
+
+To check persistence after a new run, use the same private fixture path from the setup step.
 
 ```powershell
 php tests/assert_api_state.php $fixture
