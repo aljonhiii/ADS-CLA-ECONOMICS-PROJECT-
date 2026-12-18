@@ -54,7 +54,10 @@ JSON returns a resource name and a data array. Missing login returns 401, denied
 | Version | SQL | Desktop | Persistence and audit |
 |---|---|---|---|
 | [Main 36eaaaa baseline](integration-results.md#main-validation-and-defense-evidence), 138 requests | 36/36 | 270/270 reported | 34/34 |
-| Updated collection, 166 requests | 38/38 on 18 Dec 2026 | Awaiting Runner summary and screenshot | Pending Runner |
+| c719d3c, 166 requests | 38/38 on 18 Dec 2026 | 332/333, one failure | 34/34 |
+| Revised collection, 167 requests | 38/38 on a fresh fixture | 335 assertions defined, rerun pending | Pending rerun |
+
+The reported Desktop run on **ADS isolated fixture** took 23.264 seconds, averaging 54 ms, with no skips or errors. **Enrollment persisted** expected an email address in a CSV that omits contact details. The database, audit event and reporting view confirmed one CS101 enrollment for Morgan Fixture (2099-8002). An authenticated read confirmed the exact six-column CSV row and the matching email on the instructor roster. The revised collection checks both responses separately. Runner screenshot pending.
 
 Separate read-only HTTP checks confirmed both dashboards, the nine permission keys, all three CSVs and denial of all six foreign-class reads. These checks do not count as Desktop results. After Runner, verify the same fixture with the following command. Retain the summary and sanitized screenshots of Runner and a synthetic JSON response for submission.
 

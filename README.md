@@ -4,7 +4,9 @@
 
 Use PHP with PDO MySQL and a local MySQL or MariaDB server. Configure a private `.env` from `.env.example`. From PowerShell at the repository root, run `.\tests\run_validation.ps1 -Desktop -Php (Get-Command php).Source` once per fresh demo. This creates a separate synthetic schema, applies reporting views and admin RBAC, and starts a restricted loopback server. Leave the group database and its seed files alone.
 
-Follow the [Desktop setup, sign-in and evidence guide](docs/api-validation.md) for the 166-request collection. The Dean can read `GET /api/records.php?resource=students`. Instructor `prof_smith` can read `GET /api/records.php?resource=roster&class_id=1`. Use the two **Professor Demo** folders for live reads. The earlier 270 passing assertions belong to the 138-request baseline.
+Follow the [Desktop setup, sign-in and evidence guide](docs/api-validation.md) for the 167-request collection. The Dean can read `GET /api/records.php?resource=students`. Instructor `prof_smith` can read `GET /api/records.php?resource=roster&class_id=1`. Use the two **Professor Demo** folders for live reads.
+
+The 166-request Desktop run passed 332/333 assertions and 34/34 persistence and audit checks. The revised collection checks email on the instructor roster and verifies the privacy of the CSV. Its Desktop rerun is pending.
 
 A role-based academic portal for **Western Mindanao State University — BS Economics (College of Liberal Arts)** built with **PHP 8.0+**, **MySQL / MariaDB (InnoDB)**, and vanilla **CSS / JavaScript** (no Python, Node.js runtime, or external OCR dependencies required).
 
