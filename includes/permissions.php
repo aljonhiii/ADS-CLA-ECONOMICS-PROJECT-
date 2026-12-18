@@ -156,20 +156,6 @@ function get_admin_access_profile(?PDO $pdo = null, ?int $user_id = null): array
         $profile = $stmt->fetch();
 
         if (!$profile) {
-            // Backward compatibility: legacy dean user with no admin_profiles row defaults to full access
-            $u_stmt = $pdo->prepare('SELECT username, role FROM users WHERE user_id = ?');
-            $u_stmt->execute([$user_id]);
-            $u_row = $u_stmt->fetch();
-            if ($u_row && $u_row['role'] === 'dean') {
-                $all_keys = $pdo->query('SELECT permission_key FROM admin_permissions ORDER BY permission_id ASC')->fetchAll(PDO::FETCH_COLUMN);
-                $cache[$user_id] = [
-                    'is_full_access' => true,
-                    'permissions'    => $all_keys,
-                    'full_name'      => $u_row['username'],
-                    'title'          => 'System Administrator',
-                ];
-                return $cache[$user_id];
-            }
             $cache[$user_id] = ['is_full_access' => false, 'permissions' => [], 'full_name' => '', 'title' => ''];
             return $cache[$user_id];
         }
@@ -207,10 +193,9 @@ function get_admin_access_profile(?PDO $pdo = null, ?int $user_id = null): array
         ];
         return $cache[$user_id];
     } catch (PDOException $e) {
-        // Fallback if RBAC tables are not yet migrated
-        $is_dean = ($user && $user['role'] === 'dean');
+        error_log('Admin permission lookup failed. Check migration 002.');
         return [
-            'is_full_access' => $is_dean,
+            'is_full_access' => false,
             'permissions'    => [],
             'full_name'      => $user['name'] ?? 'Admin',
             'title'          => 'Administrator',

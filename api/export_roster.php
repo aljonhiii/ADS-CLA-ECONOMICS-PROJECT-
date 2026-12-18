@@ -43,10 +43,8 @@ if (!$class) {
 
 // Fetch enrolled students
 $s_stmt = $pdo->prepare(
-    'SELECT s.student_number, s.last_name, s.first_name, s.middle_name, s.yr_section, u.email
+    'SELECT s.student_number, s.last_name, s.first_name, s.middle_name, s.yr_section
      FROM v_class_roster s
-     JOIN students st ON st.student_id = s.student_id
-     JOIN users u ON u.user_id = st.user_id
      WHERE s.class_id = ?
      ORDER BY s.last_name ASC, s.first_name ASC'
 );
@@ -74,7 +72,7 @@ fputcsv($out, ['Export Date:', date('Y-m-d H:i:s')]);
 fputcsv($out, []); // Blank line
 
 // Column headers
-fputcsv($out, ['#', 'Student Number', 'Last Name', 'First Name', 'Middle Name', 'Year & Section', 'Email']);
+fputcsv($out, ['#', 'Student Number', 'Last Name', 'First Name', 'Middle Name', 'Year & Section']);
 
 foreach ($students as $idx => $st) {
     fputcsv($out, [
@@ -83,8 +81,7 @@ foreach ($students as $idx => $st) {
         $st['last_name'],
         $st['first_name'],
         $st['middle_name'] ?? '',
-        $st['yr_section'],
-        $st['email'] ?? ''
+        $st['yr_section']
     ]);
 }
 

@@ -37,6 +37,15 @@ if (!ob_get_level()) {
     ob_start();
 }
 start_secure_session();
+// A disabled account or changed role must not retain access through an old cookie.
+if (is_logged_in()) {
+    $active = db_connect()->prepare("SELECT 1 FROM users WHERE user_id = ? AND role = ? AND account_status = 'active'");
+    $active->execute([$_SESSION['user_id'], $_SESSION['role'] ?? '']);
+    if (!$active->fetchColumn()) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+}
 if (!headers_sent()) {
     header('X-Frame-Options: SAMEORIGIN');
     header('X-Content-Type-Options: nosniff');

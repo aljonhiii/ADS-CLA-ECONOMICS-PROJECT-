@@ -1,6 +1,72 @@
-# Endpoint inventory and verification results
+# Postman Desktop demonstration
 
-See the [current Main validation and defense evidence](integration-results.md#main-validation-and-defense-evidence) for the 138-request run. The results below are historical.
+## Start a fresh local fixture
+
+1. Install PHP CLI with PDO MySQL and start local MariaDB or MySQL. Configure the local connection in a private `.env` using `.env.example`. The setup account needs permission to create a separate schema, users, grants, views and test triggers. Never use production credentials.
+2. Run the following in PowerShell from the repository root. Skip this step if a fresh Desktop server is already running. Keep the window open.
+
+```powershell
+.\tests\run_validation.ps1 -Desktop -Php (Get-Command php).Source
+```
+
+The fixture connects through `information_schema`, creates a random `ads_qa_*` database, strips the group database selectors from the schema and synthetic seed, and replaces login hashes. It applies 001 (six reporting views) and 002 (admin profiles and grants). Fresh schemas already contain both notification recipient and actor columns. Only older schemas missing both need the separate notification migration. The app runs under a restricted account with private sessions. Missing RBAC profiles or failed permission lookups deny access.
+
+## Run once in Desktop
+
+1. Import [the collection](../postman/ADS.postman_collection.json) and [the environment](../postman/ADS.postman_environment.json). Select **ADS isolated fixture** and confirm `base_url` matches the server, normally `http://127.0.0.1:8091`.
+2. Use the private path printed at startup. Copy only the generated password into the local **fixture_password** value. Leave it unshared. Clear the clipboard after pasting.
+
+```powershell
+$fixture = Read-Host 'Full path to the private fixture.json'
+(Get-Content -LiteralPath $fixture -Raw | ConvertFrom-Json).fixture_password | Set-Clipboard
+```
+
+3. Clear old cookies for 127.0.0.1. Keep the cookie jar enabled and turn off automatic redirects. Run **ADS Academic Submission and Professor Demo** in order, all folders, one iteration, no data file. Login forms capture CSRF automatically. Expected denials and simulated rollback failures have their own assertions. See [Postman Runner settings](https://learning.postman.com/latest-v-12/docs/tests-and-scripts/running-collections/intro-to-collection-runs/configure-collection-run).
+4. Capture the Runner totals and any failed request names. Do not share cookies, environment values, request bodies, raw logs or private files. Keep the database for the checks below. A second full run needs a new fixture.
+
+| Account | Access |
+|---|---|
+| `dean` | Full administrator and Dean reports |
+| `prof_smith` | CS101 and CS102 only. IT201 is the foreign class |
+| `qa_scoped` | Dashboard and faculty directory after grant replacement |
+| `qa_manager` | Delegated administrator management |
+
+The last two accounts are created during the run. All four use the generated fixture password.
+
+## Show individual requests after the run
+
+Send **Login form** followed by the matching login request in **Dean login and pages** or **Instructor login and pages**. Open the matching demo folder and send any GET. Use the matching logout request before switching roles. The nine Instructor reads are in **Professor Demo**. The six Dean reads are in **Professor Demo - Dean and RBAC**.
+
+| GET relative to the fixture | Visible records |
+|---|---|
+| `/api/records.php?resource=dashboard` | Dean totals or the signed-in instructor's workload |
+| `/api/records.php?resource=students` | Synthetic names and sections. Use `instructors` for faculty workload |
+| `/api/records.php?resource=admins` | Admin usernames, roles and status. Use `permissions` for the catalog and `grants` for explicit assignments |
+| `/api/records.php?resource=classes` | Instructor's classes and counts |
+| `/api/records.php?resource=roster&class_id={{class_id}}` | Class members. Substitute `sessions`, `attendance`, `components`, `grades` or `finals` for the same class |
+| `/api/records.php?resource=notifications` | Signed-in recipient's notification types and read flags |
+| `/api/export_roster.php?class_id={{class_id}}` | CSV. Use `export_attendance.php` or `export_grades.php` for other reports |
+
+JSON returns a resource name and a data array. Missing login returns 401, denied access 403 and invalid resources or class IDs 400. CS101 starts with Alice Garcia's quiz score of 88. The write sequence should produce 90 and a finalized grade of 94. The early Dean grade CSV tests the original score. Grants, finals and instructor notifications start empty. Reads are unpaginated and intended for small classes. Administrator deletion and concurrent admin edits remain outside the demonstration.
+
+## Evidence and persistence
+
+| Version | SQL | Desktop | Persistence and audit |
+|---|---|---|---|
+| [Main 36eaaaa baseline](integration-results.md#main-validation-and-defense-evidence), 138 requests | 36/36 | 270/270 reported | 34/34 |
+| Updated collection, 166 requests | 38/38 on 18 Dec 2026 | Awaiting Runner summary and screenshot | Pending Runner |
+
+Separate read-only HTTP checks confirmed both dashboards, the nine permission keys, all three CSVs and denial of all six foreign-class reads. These checks do not count as Desktop results. After Runner, verify the same fixture with the following command. Retain the summary and sanitized screenshots of Runner and a synthetic JSON response for submission.
+
+```powershell
+php tests/assert_api_state.php $fixture
+```
+
+The checker reads stored grants, attendance, scores, finalized grades, rollback outcomes, notifications and audit actors. After verification, create the indicated stop file with `New-Item -ItemType File -Path (Join-Path (Split-Path $fixture) 'stop')`. The schema, generated database accounts and private scratch directory remain local for review.
+
+---
+
+## Historical endpoint inventory
 
 The recorded results and request tables are historical evidence for commit cc9d78e7bdd2cff65418faf72b1bd14a63d95cb2. The current collection tests manual single and bulk roster enrollment. The integrated application has no document upload or FastAPI OCR routes. See [integration verification](integration-results.md) for the new run.
 

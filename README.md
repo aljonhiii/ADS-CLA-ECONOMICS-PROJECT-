@@ -1,5 +1,11 @@
 # Academic Class, Attendance & Grade Management System (`BSE-SPMS`)
 
+## Academic submission and Postman Desktop
+
+Use PHP with PDO MySQL and a local MySQL or MariaDB server. Configure a private `.env` from `.env.example`. From PowerShell at the repository root, run `.\tests\run_validation.ps1 -Desktop -Php (Get-Command php).Source` once per fresh demo. This creates a separate synthetic schema, applies reporting views and admin RBAC, and starts a restricted loopback server. Leave the group database and its seed files alone.
+
+Follow the [Desktop setup, sign-in and evidence guide](docs/api-validation.md) for the 166-request collection. The Dean can read `GET /api/records.php?resource=students`. Instructor `prof_smith` can read `GET /api/records.php?resource=roster&class_id=1`. Use the two **Professor Demo** folders for live reads. The earlier 270 passing assertions belong to the 138-request baseline.
+
 A role-based academic portal for **Western Mindanao State University — BS Economics (College of Liberal Arts)** built with **PHP 8.0+**, **MySQL / MariaDB (InnoDB)**, and vanilla **CSS / JavaScript** (no Python, Node.js runtime, or external OCR dependencies required).
 
 ---
@@ -130,7 +136,7 @@ Get-Content schema\seed.sql -Raw | D:\xampp\mysql\bin\mysql.exe -u root academic
 Get-Content schema\migrations\001_reporting_views.sql -Raw | D:\xampp\mysql\bin\mysql.exe -u root academic_management_db
 Get-Content schema\migrations\002_admin_rbac.sql -Raw | D:\xampp\mysql\bin\mysql.exe -u root academic_management_db
 ```
-*(In Command Prompt `cmd`, you can alternatively use `<`, e.g., `D:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\migrations\002_admin_rbac.sql`. Note: `schema/schema.sql` already includes the user-targeted notification columns for fresh setups — only run `schema\migrations\20261125_user_notifications.sql` if upgrading a database created before November 2025.)*
+*(In Command Prompt `cmd`, you can alternatively use `<`, e.g., `D:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\migrations\002_admin_rbac.sql`. Note: `schema/schema.sql` already includes the user-targeted notification columns for fresh setups — only run `schema\migrations\20261125_user_notifications.sql` if upgrading a database that lacks both recipient_user_id and actor_user_id.)*
 
 ### Step 4: Configure `.env`
 Copy `.env.example` to `.env`:

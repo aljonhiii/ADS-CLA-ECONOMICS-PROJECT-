@@ -68,7 +68,7 @@ try {
     assertSameValue('3.00', college_grade_from_percentage(74.50, 'Pass'), 'college scale respects the stored class-threshold pass');
     assertSameValue('5.00', college_grade_from_percentage(78.00, 'Fail'), 'college scale respects the stored class-threshold fail');
     assertSameValue('N/A', college_grade_from_percentage(null, 'Pending'), 'pending grade displays N/A');
-    $secret = bin2hex(random_bytes(18));
+    $secret = 'Qa1' . bin2hex(random_bytes(18));
     $admin->prepare('UPDATE users SET password_hash = ?')->execute([password_hash($secret, PASSWORD_DEFAULT)]);
     runSqlFile($admin, "$root/schema/migrations/001_reporting_views.sql");
 
@@ -129,6 +129,9 @@ try {
     runSqlFile($admin, "$root/schema/migrations/002_admin_rbac.sql");
     assertSameValue(9, (int)$admin->query("SELECT COUNT(*) FROM admin_permissions")->fetchColumn(), 'nine admin permissions');
     assertSameValue([1], array_map('intval', $admin->query("SELECT user_id FROM admin_profiles JOIN users USING(user_id) WHERE is_full_access=1 AND account_status='active'")->fetchAll(PDO::FETCH_COLUMN)), 'single active full administrator before API tests');
+    assertSameValue(24, (int)$admin->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND UNIQUE_CONSTRAINT_SCHEMA = DATABASE()")->fetchColumn(), '24 local foreign keys');
+    assertSameValue(1, (int)$admin->query('SELECT @@foreign_key_checks')->fetchColumn(), 'foreign key enforcement enabled');
     $schemaRights = [
         'admin_profiles' => 'SELECT, INSERT, UPDATE', 'admin_permissions' => 'SELECT',
         'user_admin_permissions' => 'SELECT, INSERT, DELETE',
