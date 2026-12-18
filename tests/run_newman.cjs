@@ -19,6 +19,7 @@ newman.run({
         return;
     }
     const summary = {
+        durationMs: result.run.timings.completed - result.run.timings.started,
         stats: result.run.stats,
         requests: result.run.executions.map(run => ({
             name: run.item.name, status: run.response?.code ?? null,
@@ -26,7 +27,7 @@ newman.run({
         })),
         failures: result.run.failures.map(fail => ({
             name: fail.source.name, test: fail.error.test ?? fail.error.name,
-            message: fail.error.message,
+            // Omit response excerpts, cookies and submitted values from evidence.
         })),
     };
     fs.writeFileSync(path.join(scratch, 'newman-summary.json'), JSON.stringify(summary, null, 2));

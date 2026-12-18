@@ -1,0 +1,743 @@
+{
+  "durationMs": 19142,
+  "stats": {
+    "iterations": {
+      "total": 1,
+      "pending": 0,
+      "failed": 0
+    },
+    "items": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    },
+    "scripts": {
+      "total": 276,
+      "pending": 0,
+      "failed": 0
+    },
+    "prerequests": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    },
+    "requests": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    },
+    "tests": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    },
+    "assertions": {
+      "total": 270,
+      "pending": 0,
+      "failed": 0
+    },
+    "testScripts": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    },
+    "prerequestScripts": {
+      "total": 138,
+      "pending": 0,
+      "failed": 0
+    }
+  },
+  "requests": [
+    {
+      "name": "Root redirects guest",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Index redirects guest",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Login form",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Anonymous export redirects",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Anonymous write denied",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Login requires CSRF",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Invalid login",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Login form",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Dean login",
+      "status": 302,
+      "assertions": 3
+    },
+    {
+      "name": "Dean dashboard with no finalized grades",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Dean instructors",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean subjects",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean classes",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean students",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean attendance",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean grades",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean CSV template",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Dean roster CSV",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Dean grade CSV",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Dean attendance CSV",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Attendance CSV without records",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Invalid export identifier",
+      "status": 400,
+      "assertions": 1
+    },
+    {
+      "name": "Unknown class export",
+      "status": 404,
+      "assertions": 1
+    },
+    {
+      "name": "Dean cannot open Instructor grade entry",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Full administrator permissions",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Admin rejects invalid CSRF",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Prevent self deactivation",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Self protection warning",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Create scoped administrator",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Creation confirmed",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Update scoped profile and replace permissions",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Updated profile listed",
+      "status": 200,
+      "assertions": 6
+    },
+    {
+      "name": "Create delegated manager",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Manager created",
+      "status": 200,
+      "assertions": 5
+    },
+    {
+      "name": "Deactivate scoped admin",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Reactivate scoped admin",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Logout",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Logout cleared access",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Login form",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Scoped admin login",
+      "status": 302,
+      "assertions": 3
+    },
+    {
+      "name": "Scoped dashboard",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Dean instructors",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Faculty management denied",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean subjects",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean classes",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean students",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean attendance",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean grades",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean roster CSV",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean grade CSV",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped denial Dean attendance CSV",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Admin management denied",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped downgrade forbidden",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped deactivation forbidden",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Scoped delete submission forbidden",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Logout",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Login form",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Delegated manager login",
+      "status": 302,
+      "assertions": 3
+    },
+    {
+      "name": "Delegated manager can open administrators",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Last full administrator cannot be downgraded",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Last full administrator deactivation attempt",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Deactivation blocked",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Unsupported delete action leaves administrator listed",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Last administrator still listed",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Logout",
+      "status": 302,
+      "assertions": 2
+    },
+    {
+      "name": "Login form",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Instructor login",
+      "status": 302,
+      "assertions": 3
+    },
+    {
+      "name": "Instructor dashboard and CSRF",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Instructor classes",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor sessions",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor grading-components",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor students",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor attendance",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor grades",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor finalize-grades",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Instructor denied Dean dashboard",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Instructor denied foreign CSV",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Instructor can export own roster",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Write route rejects GET",
+      "status": 405,
+      "assertions": 1
+    },
+    {
+      "name": "Missing CSRF denied",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Save grade",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Omitted score cannot clear",
+      "status": 400,
+      "assertions": 2
+    },
+    {
+      "name": "Nonnumeric grade rejected",
+      "status": 422,
+      "assertions": 2
+    },
+    {
+      "name": "Out of range grade rejected",
+      "status": 422,
+      "assertions": 2
+    },
+    {
+      "name": "Wrong grade component class denied",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Grade persists in CSV",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Explicit clear grade",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Grade matrix save",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Grade matrix failed batch",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Grade rollback preserved original score",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Finalize gradebook",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Finalized grade rejects AJAX edits",
+      "status": 409,
+      "assertions": 1
+    },
+    {
+      "name": "Unlock finalized grades",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Unlock restores editable gradebook",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Finalize again after unlocking",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Finalization rolls back on audit failure",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Unlock finalized grades",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Reject zero maximum score",
+      "status": 422,
+      "assertions": 2
+    },
+    {
+      "name": "Reject component above 100 percent",
+      "status": 422,
+      "assertions": 2
+    },
+    {
+      "name": "Set quiz weight to 19",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Add grading component",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Update component weight",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Weight batch rejects foreign component",
+      "status": 422,
+      "assertions": 2
+    },
+    {
+      "name": "Update component via form",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Cannot delete component with scores",
+      "status": 409,
+      "assertions": 2
+    },
+    {
+      "name": "Delete disposable component",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Set quiz weight to 20",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Add component via form",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Finalize with actual grade override",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Finalized grade rejects AJAX edits",
+      "status": 409,
+      "assertions": 1
+    },
+    {
+      "name": "Finalized grades block component changes",
+      "status": 409,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance rolls back on second write failure",
+      "status": 500,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance single save",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Recorded attendance remains locked",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Unlock attendance",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Edit and save attendance",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Recorded attendance remains locked",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance bulk save",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance rejects invalid status",
+      "status": 400,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance denies enrollment outside session class",
+      "status": 403,
+      "assertions": 2
+    },
+    {
+      "name": "Attendance form rejects mismatched session",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Attendance form rejects mismatched enrollment",
+      "status": 403,
+      "assertions": 1
+    },
+    {
+      "name": "Remove unused seeded enrollment",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Attendance form saves own enrollment",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Reject reversed session times",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Instructor sessions",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Add session via form",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Delete unrecorded fixture session",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Attempt to delete recorded session",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Enroll synthetic student",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Enrollment persisted",
+      "status": 200,
+      "assertions": 3
+    },
+    {
+      "name": "Enrollment rolls back on audit failure",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Enrollment rollback feedback",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Confirm synthetic Enrollment",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Retry Enrollment without duplicate",
+      "status": 302,
+      "assertions": 1
+    },
+    {
+      "name": "Bulk enrolled student appears once",
+      "status": 200,
+      "assertions": 4
+    },
+    {
+      "name": "Mark instructor notifications read",
+      "status": 200,
+      "assertions": 2
+    },
+    {
+      "name": "Logout",
+      "status": 302,
+      "assertions": 2
+    }
+  ],
+  "failures": []
+}

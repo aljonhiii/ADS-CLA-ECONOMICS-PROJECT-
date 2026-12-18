@@ -23,6 +23,22 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== $fixture['DB_NAME']) {
 }
 
 $checks = [
+    ['updated profile', "SELECT COUNT(*) FROM users JOIN admin_profiles USING(user_id) WHERE username='qa_scoped' AND email='records@example.invalid' AND full_name='QA Records Officer' AND title='Records Lead' AND is_full_access=0", 1],
+    ['replaced grants', "SELECT GROUP_CONCAT(permission_key ORDER BY permission_key)='view_dashboard,view_instructors' FROM users JOIN user_admin_permissions USING(user_id) JOIN admin_permissions USING(permission_id) WHERE username='qa_scoped'", 1],
+    ['delegated manager remains scoped', "SELECT COUNT(*) FROM users JOIN admin_profiles USING(user_id) JOIN user_admin_permissions USING(user_id) JOIN admin_permissions USING(permission_id) WHERE username='qa_manager' AND is_full_access=0 AND permission_key='manage_admins'", 1],
+    ['sole active full admin', "SELECT COUNT(*) FROM users JOIN admin_profiles USING(user_id) WHERE role='dean' AND account_status='active' AND is_full_access=1", 1],
+    ['original dean unchanged', "SELECT COUNT(*) FROM users JOIN admin_profiles USING(user_id) WHERE user_id=1 AND username='dean' AND role='dean' AND account_status='active' AND full_name='College Dean' AND is_full_access=1", 1],
+    ['profile update audit and actor', "SELECT COUNT(*) FROM audit_logs WHERE user_id=1 AND action='ADMIN_ACCOUNT_UPDATED' AND details LIKE '%qa_scoped%QA Records Officer%view_dashboard%view_instructors%'", 1],
+    ['no extra successful admin mutations', "SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'ADMIN_ACCOUNT_%'", 5],
+    ['class weight total', "SELECT SUM(weight_percentage)=100 FROM grading_components WHERE class_id=1", 1],
+    ['form component persisted', "SELECT COUNT(*) FROM grading_components WHERE class_id=1 AND component_name='Form Component' AND weight_percentage=5", 1],
+    ['status audit', "SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_ACCOUNT_STATUS' AND details LIKE '%qa_scoped%'", 2],
+    ['attendance audit', "SELECT COUNT(DISTINCT action) FROM audit_logs WHERE action IN ('ATTENDANCE_EDIT_UNLOCKED','ATTENDANCE_UPDATED') AND details LIKE '%session_id=3%'", 2],
+    ['override audit', "SELECT COUNT(*) FROM audit_logs WHERE action='FINALIZE_GRADES' AND details LIKE '%1 manual actual grades%'", 1],
+    ['admin created audit', "SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_ACCOUNT_CREATED' AND details LIKE '%qa_scoped%'", 1],
+    ['self protected', "SELECT COUNT(*) FROM users WHERE username='dean' AND account_status='active'", 1],
+    ['attendance edited', "SELECT COUNT(*) FROM attendance WHERE student_class_id=1 AND session_id=3 AND status='Late'", 1],
+    ['override locked', "SELECT COUNT(*) FROM final_grades WHERE student_class_id=1 AND final_grade=94 AND finalized_at IS NOT NULL", 1],
     ['grade matrix rollback', 'SELECT score FROM grades WHERE student_class_id = 1 AND component_id = 1', 90],
     ['finalization saved completed grade', "SELECT COUNT(*) FROM final_grades WHERE student_class_id = 1 AND status = 'Pass'", 1],
     ['finalization rollback after audit failure', 'SELECT COUNT(*) FROM final_grades fg JOIN student_classes sc USING (student_class_id) WHERE sc.class_id = 2', 0],

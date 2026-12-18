@@ -1,11 +1,12 @@
 param(
-    [Parameter(Mandatory = $true)][string]$NewmanModule,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Desktop')][switch]$Desktop,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Automation')][string]$NewmanModule,
     [string]$Php = 'C:\xampp1\php\php.exe',
     [ValidateRange(1024, 65535)][int]$Port = 8091
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$NewmanModule = (Resolve-Path -LiteralPath $NewmanModule).Path
+if (!$Desktop) { $NewmanModule = (Resolve-Path -LiteralPath $NewmanModule).Path }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('ads-fixture-' + [guid]::NewGuid().ToString('N'))
 $sessions = Join-Path $scratch 'sessions'
 New-Item -ItemType Directory -Path $sessions -Force | Out-Null
@@ -50,6 +51,17 @@ try {
         '-d', ('session.save_path="' + $sessions + '"'), '-S', "127.0.0.1:$Port", 'tests/fixture_router.php'
     ) -WorkingDirectory $repo -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $scratch 'php.log')
     WaitForFixture "http://127.0.0.1:$Port/auth/login.php"
+
+    if ($Desktop) {
+        Write-Output "Postman Desktop ready at http://127.0.0.1:$Port"
+        Write-Output "Private fixture file: $fixturePath"
+        Write-Output "After Runner verification, create $scratch\stop to close the server."
+        while (!(Test-Path -LiteralPath (Join-Path $scratch 'stop'))) {
+            if ($servers[0].HasExited) { throw 'Fixture server stopped.' }
+            Start-Sleep -Seconds 2
+        }
+        return
+    }
 
     & node tests/run_newman.cjs $scratch $NewmanModule $Port
     $newmanExit = $LASTEXITCODE

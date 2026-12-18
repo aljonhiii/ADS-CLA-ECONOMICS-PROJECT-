@@ -12,7 +12,37 @@ Finalization uses the rounded weighted percentage and class-specific passing thr
 
 All six SQL SECURITY INVOKER views were retained. Fixture checks cover JOINs, UNION and UNION ALL, subqueries, DQL, DDL, DML, DCL, TCL, and views. The collection covers roster, grade, and attendance CSV exports. The team layout, faculty account management, read-only recorded attendance, and grade notifications are retained.
 
-## New isolated run
+## Main validation and defense evidence
+
+**Official defense baseline approved for Main at `36eaaaa`.** All nine RBAC permissions covered. Administrator deletion is unimplemented, so a dedicated deletion safeguard cannot be claimed. Concurrent administrator modifications remain untested.
+
+On 17 December 2026, Main at `36eaaaa` ran on the isolated PHP fixture at `127.0.0.1:8091`. The runner built a synthetic MariaDB schema, applied reporting migration 001 and RBAC migration 002, and used a restricted application account. The operational database was untouched.
+
+| Metric | Previous | Latest |
+|---|---:|---:|
+| Requests | 122 | 138 |
+| Passing assertions | 227 | 270 |
+| Failures | 0 | 0 |
+| Newman duration | 14.931 s | 19.142 s |
+| SQL and migration checks | 35 | 36 |
+| State and audit checks | 27 | 34 |
+
+All prior requests retained their HTTP statuses and assertion counts. The [Newman results](../postman/ADS.newman-results.json) contain request names, status codes, counts and timings. The [defense report](defense-evidence.html) includes the SQL and audit checks.
+
+The full administrator updated a scoped profile and replaced student access with faculty access. The suite verified the saved name, email, title, exact grants and audit actor, then checked access after login. All nine permissions remain covered.
+
+| Attempt against the sole full administrator | Observed result |
+|---|---|
+| Scoped user without administrator management permission | HTTP 403 for update, status change and delete submission |
+| Delegated manager downgrades the dean | HTTP 200 with the required full-access warning |
+| Delegated manager deactivates the dean | HTTP 302 followed by the protection warning |
+| Delegated manager submits an unsupported delete action | HTTP 200 with the account still listed |
+
+The fixture verified one active full administrator before and after the run. The original dean remained active with full access. Only the five successful administrator mutations appeared in the audit log. Main has no administrator deletion handler, so the delete submission tests an ignored action. Concurrent administrator changes were outside this sequential run.
+
+Reproduce from the repository root with `tests/run_validation.ps1 -NewmanModule <local-newman-module-path>`. Use a fresh fixture for each run. Keep the private scratch directory local.
+
+## Historical integration run
 
 | Verification | Result |
 |---|---|
